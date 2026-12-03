@@ -460,6 +460,9 @@
     return { map: map, co: co, coIssue: coIssue };
   }
 
+  // 期级关联的最低跨期数：低于此值的关联视为噪音，默认不显示、不计入页头统计
+  var DEFAULT_MIN_LINK = 3;
+
   // ---------- 标签知识图谱：原生 Canvas 力导向，无外部依赖 ----------
   var GRAPH_PALETTE = ['#9c2b25', '#2f6f8f', '#6b7f34', '#8a5a9c', '#b8772a',
     '#3f7d70', '#a34a6b', '#4f6b9c', '#7a6a4f', '#5b7fa8'];
@@ -551,7 +554,7 @@
     var alpha = 0, raf = null;
     var hover = null, dragNode = null, panning = false, lastPointer = null;
     var gestureMoved = false, downAt = null;
-    var minLink = 1, showWeak = true;
+    var minLink = DEFAULT_MIN_LINK, showWeak = true;
     var maxNodes = 90;
 
     // 长周期归档后限制节点数，保证移动端仍然流畅
@@ -600,7 +603,7 @@
       ctx.scale(scale, scale);
 
       data.links.forEach(function (l) {
-        if (l.weak ? !showWeak : l.n < minLink) return;
+        if (l.weak ? (!showWeak || l.n < minLink) : l.n < minLink) return;
         var active = hover && (l.a === hover || l.b === hover);
         ctx.strokeStyle = active ? 'rgba(156,43,37,0.66)'
           : (l.weak ? 'rgba(110,105,95,0.10)' : 'rgba(110,105,95,0.20)');
@@ -651,7 +654,7 @@
         }
       }
       data.links.forEach(function (l) {
-        if (l.weak ? !showWeak : l.n < minLink) return;
+        if (l.weak ? (!showWeak || l.n < minLink) : l.n < minLink) return;
         var dx = l.b.x - l.a.x, dy = l.b.y - l.a.y;
         var d = Math.sqrt(dx * dx + dy * dy) || 1;
         var rest = l.weak ? k * 2.6 : k * (1.75 - Math.min(0.85, l.n * 0.2));
@@ -734,7 +737,7 @@
       var ny = H / 2 + ty + n.y * scale;
       var segs = [];
       data.links.forEach(function (l) {
-        if (l.weak ? !showWeak : l.n < minLink) return;
+        if (l.weak ? (!showWeak || l.n < minLink) : l.n < minLink) return;
         var involves = (l.a === n || l.b === n);
         segs.push({
           x1: W / 2 + tx + l.a.x * scale, y1: H / 2 + ty + l.a.y * scale,
@@ -854,7 +857,7 @@
     if (controls) {
       controls.addEventListener('change', function (ev) {
         if (ev.target && ev.target.id === 'graph-minlink') {
-          minLink = parseInt(ev.target.value, 10) || 1;
+          minLink = parseInt(ev.target.value, 10) || DEFAULT_MIN_LINK;
           reheat(0.45);
         } else if (ev.target && ev.target.id === 'graph-weak') {
           showWeak = !!ev.target.checked;
@@ -864,9 +867,9 @@
       controls.addEventListener('click', function (ev) {
         var btn = ev.target && ev.target.closest ? ev.target.closest('[data-graph-action]') : null;
         if (!btn || btn.getAttribute('data-graph-action') !== 'reset') return;
-        scale = 1; tx = 0; ty = 0; minLink = 1; showWeak = true;
+        scale = 1; tx = 0; ty = 0; minLink = DEFAULT_MIN_LINK; showWeak = true;
         var sel = document.getElementById('graph-minlink');
-        if (sel) sel.value = '1';
+        if (sel) sel.value = String(DEFAULT_MIN_LINK);
         var wk = document.getElementById('graph-weak');
         if (wk) wk.checked = true;
         data.nodes.forEach(function (n) { n.vx = n.vy = 0; });
@@ -889,9 +892,11 @@
       return idx.map[b].length - idx.map[a].length || a.localeCompare(b);
     });
     var itemCount = (all || []).reduce(function (n, x) { return n + (x.items || []).length; }, 0);
+    var issueAll = Object.keys(idx.coIssue || {});
+    var issueStrong = issueAll.filter(function (k) { return idx.coIssue[k] >= DEFAULT_MIN_LINK; });
     var html = '<div class="archive-head"><h1>标签网</h1><p>共 ' + tags.length + ' 个标签 · ' +
       itemCount + ' 条新闻 · ' + Object.keys(idx.co).length + ' 组条内共现 · ' +
-      Object.keys(idx.coIssue || {}).length + ' 组期级关联</p></div>';
+      issueStrong.length + ' 组期级关联（跨 ≥' + DEFAULT_MIN_LINK + ' 期）</p></div>';
 
     html += '<section class="graph-card">' +
       '<div class="graph-head"><div><h2>知识图谱</h2>' +
@@ -899,7 +904,9 @@
       '<div class="graph-tools" id="graph-controls">' +
       '<label class="graph-check"><input type="checkbox" id="graph-weak" checked> 期级关联</label>' +
       '<label>最少共现 <select id="graph-minlink" aria-label="最少共现次数">' +
-      '<option value="1">1 次</option><option value="2">2 次</option><option value="3">3 次</option>' +
+      '<option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option>' +
+      '<option value="5">5 次</option><option value="6">6 次</option><option value="8">8 次</option>' +
+      '<option value="10">10 次</option>' +
       '</select></label><button type="button" data-graph-action="reset">重置视图</button></div></div>' +
       '<div class="graph-stage" id="graph-stage">' +
       '<canvas id="tag-graph" role="img" aria-label="标签共现关系图谱，可点击节点查看该标签的跨期聚合">' +
@@ -907,6 +914,11 @@
       '<div class="graph-tip" id="graph-tip" hidden></div>' +
       '<div class="graph-hint">拖动节点 · 空白处平移 · 滚轮缩放 · 点击标签查看跨期聚合</div>' +
       '</div></section>';
+    // 默认阈值落到 select 上，保证刷新后控件与图一致
+    setTimeout(function () {
+      var sel0 = document.getElementById('graph-minlink');
+      if (sel0) sel0.value = String(DEFAULT_MIN_LINK);
+    }, 0);
 
     html += '<details class="tag-cloud-details" open><summary>按频次浏览（' + tags.length + '）</summary><section class="tag-cloud">';
     tags.forEach(function (t) {
