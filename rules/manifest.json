@@ -3,10 +3,10 @@
   "version": "V4.1",
   "title": "《每日枣报》生产提示词 · V4.1「主编定本」",
   "file": "zaobao-prompt-V4.1.md",
-  "bytes": 43143,
-  "sha256": "f0e48c000d246d15ba8fbcae3775e524526e1aacc201493c48fb34df3bf80f09",
+  "bytes": 44413,
+  "sha256": "29e545d3fff43bcbffeccfd2462c74265eb6829350456b029076f8f33b62657d",
   "effectiveFrom": "2026-11-25",
-  "updatedAt": "2026-11-25T22:19:24+08:00",
+  "updatedAt": "2026-12-03T16:58:55+08:00",
   "changelog": [
     "L0 读者的单一性：期号/账本/元话语不入正文",
     "L0 中文文法与造词：禁自造词，三问判定，一票否决",
@@ -14,7 +14,8 @@
     "金句逐字摘自 comment，goldenQuotes 无数量下限",
     "境外原文 ≥3 条且 ≥3 家媒体，国际条目 100% 外文原文为来源之一",
     "每期 1 条弱信号位、≥6 条典型性、≥1 条中西关注差异",
-    "质检扩至 27+2 项"
+    "质检扩至 27+2 项",
+    "标签网期级关联：单期标签总数≤24、至少12条沿用往期既有标签（收尾计入），新增标签须有跨期复用前景，压缩一次性标签造成的图谱臃肿"
   ],
   "channels": {
     "githubRaw": "https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/rules/zaobao-prompt-V4.1.md",
@@ -25,10 +26,10 @@
     {
       "version": "V4.1",
       "file": "zaobao-prompt-V4.1.md",
-      "sha256": "f0e48c000d246d15ba8fbcae3775e524526e1aacc201493c48fb34df3bf80f09",
-      "updatedAt": "2026-11-25T22:19:24+08:00",
+      "sha256": "29e545d3fff43bcbffeccfd2462c74265eb6829350456b029076f8f33b62657d",
+      "updatedAt": "2026-12-03T16:58:55+08:00",
       "commit": "40b1dd01",
-      "bytes": 43143
+      "bytes": 44413
     }
   ]
 }
