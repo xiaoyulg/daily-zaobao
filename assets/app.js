@@ -463,6 +463,10 @@
   // 期级关联的最低跨期数：低于此值的关联视为噪音，默认不显示、不计入页头统计
   var DEFAULT_MIN_LINK = 3;
 
+  // 节点最低出现次数：低于此值的标签不进图谱，避免一次性标签把图撑成毛球
+  var DEFAULT_MIN_COUNT = 2;
+  var GRAPH_MAX_NODES = 90;
+
   // ---------- 标签知识图谱：原生 Canvas 力导向，无外部依赖 ----------
   var GRAPH_PALETTE = ['#9c2b25', '#2f6f8f', '#6b7f34', '#8a5a9c', '#b8772a',
     '#3f7d70', '#a34a6b', '#4f6b9c', '#7a6a4f', '#5b7fa8'];
@@ -471,11 +475,26 @@
     return GRAPH_PALETTE[((group % GRAPH_PALETTE.length) + GRAPH_PALETTE.length) % GRAPH_PALETTE.length];
   }
 
-  function buildGraphData(idx) {
+  function buildGraphData(idx, opts) {
+    opts = opts || {};
+    var minCount = Math.max(1, parseInt(opts.minCount, 10) || 1);
+    var maxNodes = Math.max(6, parseInt(opts.maxNodes, 10) || GRAPH_MAX_NODES);
+    var total = Object.keys(idx.map).length;
+
     var nodes = Object.keys(idx.map).map(function (id) {
       return { id: id, label: id, count: idx.map[id].length,
         x: 0, y: 0, vx: 0, vy: 0, r: 0, group: 0, deg: 0 };
+    }).filter(function (n) {
+      return n.count >= minCount;
     });
+
+    // 先按阈值过滤再截断：否则低频标签会占满配额，把核心标签挤出图谱
+    if (nodes.length > maxNodes) {
+      nodes = nodes.sort(function (a, b) {
+        return b.count - a.count || a.id.localeCompare(b.id);
+      }).slice(0, maxNodes);
+    }
+
     var byId = {};
     nodes.forEach(function (n, i) { byId[n.id] = n; n.group = i; });
     var links = [], strongKeys = {};
@@ -539,7 +558,8 @@
       adj[l.a.id][l.b.id] = l.n;
       adj[l.b.id][l.a.id] = l.n;
     });
-    return { nodes: nodes, links: links, byId: byId, adj: adj };
+    return { nodes: nodes, links: links, byId: byId, adj: adj,
+      total: total, minCount: minCount };
   }
 
   function mountTagGraph(idx) {
@@ -548,29 +568,14 @@
     var stage = document.getElementById('graph-stage');
     var tip = document.getElementById('graph-tip');
     var ctx = canvas.getContext('2d');
-    var data = buildGraphData(idx);
+    var minCount = DEFAULT_MIN_COUNT, maxNodes = GRAPH_MAX_NODES;
+    var data = buildGraphData(idx, { minCount: minCount, maxNodes: maxNodes });
     var dpr = window.devicePixelRatio || 1;
     var W = 0, H = 0, scale = 1, tx = 0, ty = 0;
     var alpha = 0, raf = null;
     var hover = null, dragNode = null, panning = false, lastPointer = null;
     var gestureMoved = false, downAt = null;
     var minLink = DEFAULT_MIN_LINK, showWeak = true;
-    var maxNodes = 90;
-
-    // 长周期归档后限制节点数，保证移动端仍然流畅
-    if (data.nodes.length > maxNodes) {
-      var keep = data.nodes.slice().sort(function (a, b) {
-        return b.count - a.count || a.id.localeCompare(b.id);
-      }).slice(0, maxNodes);
-      var keepIds = {};
-      keep.forEach(function (n) { keepIds[n.id] = 1; });
-      data.nodes = keep;
-      data.links = data.links.filter(function (l) { return keepIds[l.a.id] && keepIds[l.b.id]; });
-      var kept = {};
-      keep.forEach(function (n) { kept[n.id] = {}; });
-      data.links.forEach(function (l) { kept[l.a.id][l.b.id] = l.n; kept[l.b.id][l.a.id] = l.n; });
-      data.adj = kept;
-    }
 
     function resize() {
       var rect = canvas.getBoundingClientRect();
@@ -589,6 +594,44 @@
         n.r = 4.5 + Math.sqrt(n.count) * 2.8;
       });
       draw();
+    }
+
+    function updateStats() {
+      var shown = document.getElementById('graph-shown');
+      if (shown) {
+        shown.textContent = '当前显示 ' + data.nodes.length + ' / ' + data.total + ' 个标签';
+      }
+      var empty = document.getElementById('graph-empty');
+      if (empty) empty.hidden = data.nodes.length > 0;
+    }
+
+    // 阈值变化时重建子图：保留已有节点坐标，只让新进入的节点从中心散开
+    function rebuild(keepView) {
+      var prev = {};
+      data.nodes.forEach(function (n) { prev[n.id] = { x: n.x, y: n.y }; });
+      data = buildGraphData(idx, { minCount: minCount, maxNodes: maxNodes });
+      data.nodes.forEach(function (n) {
+        var p = prev[n.id];
+        if (p) { n.x = p.x; n.y = p.y; }
+      });
+      // 过滤后把剩余节点重新居中，避免整团偏在一角
+      if (data.nodes.length) {
+        var cx = 0, cy = 0;
+        data.nodes.forEach(function (n) { cx += n.x; cy += n.y; });
+        cx /= data.nodes.length;
+        cy /= data.nodes.length;
+        data.nodes.forEach(function (n) { n.x -= cx; n.y -= cy; });
+      }
+      hover = null;
+      dragNode = null;
+      panning = false;
+      lastPointer = null;
+      downAt = null;
+      if (tip) tip.hidden = true;
+      if (!keepView) { scale = 1; tx = 0; ty = 0; }
+      updateStats();
+      resize();
+      reheat(0.9);
     }
 
     function isNeighbor(a, b) {
@@ -856,7 +899,10 @@
     var controls = document.getElementById('graph-controls');
     if (controls) {
       controls.addEventListener('change', function (ev) {
-        if (ev.target && ev.target.id === 'graph-minlink') {
+        if (ev.target && ev.target.id === 'graph-mincount') {
+          minCount = parseInt(ev.target.value, 10) || DEFAULT_MIN_COUNT;
+          rebuild(true);
+        } else if (ev.target && ev.target.id === 'graph-minlink') {
           minLink = parseInt(ev.target.value, 10) || DEFAULT_MIN_LINK;
           reheat(0.45);
         } else if (ev.target && ev.target.id === 'graph-weak') {
@@ -867,13 +913,16 @@
       controls.addEventListener('click', function (ev) {
         var btn = ev.target && ev.target.closest ? ev.target.closest('[data-graph-action]') : null;
         if (!btn || btn.getAttribute('data-graph-action') !== 'reset') return;
-        scale = 1; tx = 0; ty = 0; minLink = DEFAULT_MIN_LINK; showWeak = true;
+        minLink = DEFAULT_MIN_LINK;
+        showWeak = true;
+        minCount = DEFAULT_MIN_COUNT;
         var sel = document.getElementById('graph-minlink');
         if (sel) sel.value = String(DEFAULT_MIN_LINK);
+        var cnt = document.getElementById('graph-mincount');
+        if (cnt) cnt.value = String(DEFAULT_MIN_COUNT);
         var wk = document.getElementById('graph-weak');
         if (wk) wk.checked = true;
-        data.nodes.forEach(function (n) { n.vx = n.vy = 0; });
-        reheat(0.8);
+        rebuild(false);
       });
     }
 
@@ -883,6 +932,7 @@
       window.addEventListener('resize', resize);
     }
     resize();
+    updateStats();
     reheat(1);
   }
 
@@ -900,9 +950,15 @@
 
     html += '<section class="graph-card">' +
       '<div class="graph-head"><div><h2>知识图谱</h2>' +
-      '<p>节点是标签；粗线＝同一条新闻里共现，细线＝同一期里共同出现；同色代表强关联主题簇。鼠标悬停看邻域，点击节点看跨期聚合。</p></div>' +
+      '<p>节点是标签，大小＝出现次数；粗线＝同一条新闻里共现，细线＝同一期里共同出现；同色代表强关联主题簇。' +
+      '<span class="graph-shown" id="graph-shown"></span></p></div>' +
       '<div class="graph-tools" id="graph-controls">' +
       '<label class="graph-check"><input type="checkbox" id="graph-weak" checked> 期级关联</label>' +
+      '<label>最少出现 <select id="graph-mincount" aria-label="标签最少出现次数">' +
+      '<option value="1">1 次</option><option value="2">2 次</option><option value="3">3 次</option>' +
+      '<option value="4">4 次</option><option value="5">5 次</option><option value="6">6 次</option>' +
+      '<option value="8">8 次</option><option value="10">10 次</option>' +
+      '</select></label>' +
       '<label>最少共现 <select id="graph-minlink" aria-label="最少共现次数">' +
       '<option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option>' +
       '<option value="5">5 次</option><option value="6">6 次</option><option value="8">8 次</option>' +
@@ -911,6 +967,7 @@
       '<div class="graph-stage" id="graph-stage">' +
       '<canvas id="tag-graph" role="img" aria-label="标签共现关系图谱，可点击节点查看该标签的跨期聚合">' +
       '你的浏览器不支持 Canvas，请查看下方的共现列表。</canvas>' +
+      '<div class="graph-empty" id="graph-empty" hidden>当前阈值下没有标签，调低「最少出现」试试。</div>' +
       '<div class="graph-tip" id="graph-tip" hidden></div>' +
       '<div class="graph-hint">拖动节点 · 空白处平移 · 滚轮缩放 · 点击标签查看跨期聚合</div>' +
       '</div></section>';
@@ -918,6 +975,8 @@
     setTimeout(function () {
       var sel0 = document.getElementById('graph-minlink');
       if (sel0) sel0.value = String(DEFAULT_MIN_LINK);
+      var cnt0 = document.getElementById('graph-mincount');
+      if (cnt0) cnt0.value = String(DEFAULT_MIN_COUNT);
     }, 0);
 
     html += '<details class="tag-cloud-details" open><summary>按频次浏览（' + tags.length + '）</summary><section class="tag-cloud">';

@@ -366,7 +366,7 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
 .graph-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
 .graph-head h2 { font-size: 17px; margin: 0 0 4px; color: var(--accent); }
 .graph-head p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
-.graph-tools { display: flex; align-items: center; gap: 10px; flex: none; font-size: 12px; color: var(--ink-soft); }
+.graph-tools { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; justify-content: flex-end; font-size: 12px; color: var(--ink-soft); }
 .graph-tools label { display: inline-flex; align-items: center; gap: 6px; }
 .graph-tools select, .graph-tools button {
   font: inherit; color: var(--ink-soft); background: var(--bg);
@@ -381,6 +381,12 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
 }
 .graph-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .graph-hint { position: absolute; left: 14px; bottom: 12px; font-size: 11px; color: var(--muted); pointer-events: none; }
+.graph-shown { display: inline-block; margin-left: 6px; color: var(--accent); font-weight: 600; }
+.graph-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 24px; text-align: center; font-size: 13px; color: var(--muted); pointer-events: none;
+}
+.graph-empty[hidden] { display: none; }
 .graph-tip {
   position: absolute; z-index: 2; min-width: 170px; max-width: 210px;
   padding: 9px 11px; background: rgba(255,255,255,0.40);
