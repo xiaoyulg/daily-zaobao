@@ -460,6 +460,165 @@ async function handleSubscribe(req, env, url) {
   return json({ error: 'method not allowed' }, 405);
 }
 
+// ============ 规则分发：GitHub 为准，Worker 缓存，供各端统一读取 ============
+var RULES_MANIFEST_URL = 'https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/rules/manifest.json';
+var RULES_CACHE_KEY = 'rules:current';
+var RULES_REFRESH_KEY = '292930e38c35c1833331977875421058';
+var RULES_FILE_RE = /^zaobao-prompt-[A-Za-z0-9._-]+\.md$/;
+
+function rulesKey(env) {
+  return (env && env.RULES_REFRESH_KEY) || RULES_REFRESH_KEY;
+}
+
+function safeEqual(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function sha256Bytes(buf) {
+  var digest = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(digest)).map(function (b) {
+    return b.toString(16).padStart(2, '0');
+  }).join('');
+}
+
+async function buildRulesPayload(manifestText, ruleBuf, source) {
+  var mf;
+  try { mf = JSON.parse(manifestText); } catch (e) { throw new Error('manifest 不是合法 JSON'); }
+  if (!mf || !RULES_FILE_RE.test(String(mf.file || ''))) throw new Error('manifest 缺少合法规则文件名');
+  var bytes = ruleBuf.byteLength;
+  var hash = await sha256Bytes(ruleBuf);
+  if (Number(mf.bytes) !== bytes) throw new Error('规则字节数与 manifest 不一致');
+  if (String(mf.sha256 || '').toLowerCase() !== hash) throw new Error('规则 SHA256 与 manifest 不一致');
+  if (bytes < 40000) throw new Error('规则文件过小，可能是截断副本');
+  var content = new TextDecoder('utf-8').decode(ruleBuf);
+  var first = content.replace(/^\uFEFF/, '').split(/\r?\n/)[0].trim();
+  if (first.indexOf('# 《每日枣报》生产提示词') !== 0) throw new Error('规则首行格式不符');
+  return {
+    ok: true,
+    version: mf.version || '',
+    file: mf.file,
+    sha256: hash,
+    bytes: bytes,
+    updatedAt: mf.updatedAt || '',
+    content: content,
+    source: source,
+    refreshedAt: new Date().toISOString()
+  };
+}
+
+async function fetchGithubRules() {
+  var cb = '?cb=' + Date.now() + '-' + Math.random().toString(36).slice(2);
+  var mres = await fetch(RULES_MANIFEST_URL + cb, {
+    headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'zaobao-rules-worker' },
+    cf: { cacheTtl: 0 }
+  });
+  if (!mres.ok) throw new Error('GitHub manifest HTTP ' + mres.status);
+  var mtext = await mres.text();
+  var mf;
+  try { mf = JSON.parse(mtext); } catch (e) { throw new Error('GitHub manifest 不是合法 JSON'); }
+  if (!mf || !RULES_FILE_RE.test(String(mf.file || ''))) throw new Error('manifest 缺少合法规则文件名');
+  var rres = await fetch('https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/rules/' + mf.file + cb, {
+    headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'zaobao-rules-worker' },
+    cf: { cacheTtl: 0 }
+  });
+  if (!rres.ok) throw new Error('GitHub 规则文件 HTTP ' + rres.status);
+  return buildRulesPayload(mtext, await rres.arrayBuffer(), 'github');
+}
+
+async function fetchAssetManifest(env, url) {
+  var res = await env.ASSETS.fetch(new Request(new URL('/rules/manifest.json?cb=' + Date.now(), url.origin).toString()));
+  if (!res.ok) throw new Error('站点 manifest HTTP ' + res.status);
+  var text = await res.text();
+  var mf;
+  try { mf = JSON.parse(text); } catch (e) { throw new Error('站点 manifest 不是合法 JSON'); }
+  if (!mf || !RULES_FILE_RE.test(String(mf.file || ''))) throw new Error('站点 manifest 缺少合法规则文件名');
+  return { manifest: mf, text: text };
+}
+
+async function fetchAssetRules(env, url, manifest) {
+  var mm = manifest || await fetchAssetManifest(env, url);
+  var res = await env.ASSETS.fetch(new Request(new URL('/rules/' + mm.manifest.file + '?cb=' + Date.now(), url.origin).toString()));
+  if (!res.ok) throw new Error('站点规则文件 HTTP ' + res.status);
+  return buildRulesPayload(mm.text, await res.arrayBuffer(), 'assets');
+}
+
+async function getRules(env, url) {
+  var kv = env.ZAOBAO_KV;
+  var cached = null;
+  if (kv) {
+    var raw = await kv.get(RULES_CACHE_KEY);
+    if (raw) { try { cached = JSON.parse(raw); } catch (e) {} }
+  }
+  // 每次比对站点 manifest：部署了新规则但忘记调用 refresh 时，也能自动换到新版。
+  var mm = null;
+  try { mm = await fetchAssetManifest(env, url); } catch (e) {}
+  if (cached && (!mm || cached.sha256 === mm.manifest.sha256)) return cached;
+  if (mm) {
+    var fresh = await fetchAssetRules(env, url, mm);
+    if (kv) await kv.put(RULES_CACHE_KEY, JSON.stringify(fresh));
+    return fresh;
+  }
+  if (cached) return cached;
+  throw new Error('规则暂不可用');
+}
+
+async function handleRules(req, env, url) {
+  var path = url.pathname;
+
+  if (path === '/api/rules/version' || path === '/api/rules/current') {
+    if (req.method !== 'GET') return json({ error: 'method not allowed' }, 405, { 'Allow': 'GET' });
+    var data;
+    try {
+      data = await getRules(env, url);
+    } catch (e) {
+      return json({ ok: false, error: String(e && e.message || e) }, 503);
+    }
+    var out = {
+      ok: true,
+      version: data.version,
+      file: data.file,
+      sha256: data.sha256,
+      bytes: data.bytes,
+      updatedAt: data.updatedAt,
+      refreshedAt: data.refreshedAt || ''
+    };
+    if (path === '/api/rules/current') out.content = data.content;
+    return json(out);
+  }
+
+  if (path === '/api/rules/refresh') {
+    if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, { 'Allow': 'POST' });
+    if (!safeEqual(req.headers.get('X-Rules-Key'), rulesKey(env))) {
+      return json({ ok: false, error: 'unauthorized' }, 401);
+    }
+    if (!env.ZAOBAO_KV) return json({ ok: false, error: 'KV 未绑定' }, 503);
+    var fresh;
+    try {
+      fresh = await fetchGithubRules();
+    } catch (e) {
+      return json({ ok: false, error: '刷新失败：' + String(e && e.message || e) }, 502);
+    }
+    await env.ZAOBAO_KV.put(RULES_CACHE_KEY, JSON.stringify(fresh));
+    return json({
+      ok: true,
+      version: fresh.version,
+      file: fresh.file,
+      sha256: fresh.sha256,
+      bytes: fresh.bytes,
+      updatedAt: fresh.updatedAt,
+      refreshedAt: fresh.refreshedAt,
+      source: fresh.source
+    });
+  }
+
+  return json({ error: 'not found' }, 404);
+}
+
 async function adminAuthed(req, kv) {
   var expected = await kv.get('admin:token');
   if (!expected) return false;
@@ -634,6 +793,12 @@ export default {
     if (path === '/api/comments' && (request.method === 'GET' || request.method === 'POST')) {
       return handleComments(request, env, url).catch(function (e) {
         return json({ error: String(e && e.message || e) }, 500);
+      });
+    }
+    // 规则分发：/api/rules/version、/api/rules/current、/api/rules/refresh
+    if (path.indexOf('/api/rules/') === 0) {
+      return handleRules(request, env, url).catch(function (e) {
+        return json({ ok: false, error: String(e && e.message || e) }, 500);
       });
     }
     if (path.indexOf('/api/admin/') === 0) {
