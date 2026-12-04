@@ -32,5 +32,12 @@
       "commit": "4e0d3d4c",
       "bytes": 46190
     }
-  ]
+  ],
+  "archive": {
+    "index": "https://zaobao.sdgzu.edu.kg/rules/archive/index.json",
+    "path": "rules/archive/",
+    "count": 5,
+    "latestSnapshot": "2026-12-03_1811_V4.1.md",
+    "archivedAt": "2026-12-04T22:25:38+08:00"
+  }
 }

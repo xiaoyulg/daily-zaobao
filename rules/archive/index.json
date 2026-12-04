@@ -1,0 +1,73 @@
+{
+  "schema": "zaobao-rules-archive/1",
+  "archivedAt": "2026-12-04T22:25:38+08:00",
+  "ruleVersion": "V4.1",
+  "archiveRoot": "rules/archive/",
+  "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
+  "count": 5,
+  "current": {
+    "version": "V4.1",
+    "snapshot": "2026-12-03_1811_V4.1.md",
+    "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
+    "bytes": 46190,
+    "committedAt": "2026-12-03T18:11:36+08:00",
+    "commit": "69184e63"
+  },
+  "entries": [
+    {
+      "version": "V4.1",
+      "snapshot": "2026-11-25_1320_V4.1.md",
+      "committedAt": "2026-11-25T13:20:48+08:00",
+      "commit": "3137c303",
+      "bytes": 41778,
+      "sha256": "df801937e962b392c98c8f7cabdceed51347581bbca294d02b232af2a0206b6b",
+      "title": "V4.1 首发（正文版本字段仍写 V4.0）",
+      "summary": "首次把 V4.1 生产提示词发布到仓库供各客户端拉取；正文「版本名」仍残留 V4.0，次日版修正。",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.1",
+      "snapshot": "2026-11-25_1327_V4.1.md",
+      "committedAt": "2026-11-25T13:27:47+08:00",
+      "commit": "c22bf243",
+      "bytes": 42426,
+      "sha256": "6896617571d03a41b3643982954a98be4fa98876030e45efed5fdc5a1989790d",
+      "title": "版本标识修正 + 发布通道条款",
+      "summary": "把正文版本声明改为 V4.1；新增「发布通道」强制条款，明确只写在沙箱本地不算发布。",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.1",
+      "snapshot": "2026-11-25_2219_V4.1.md",
+      "committedAt": "2026-11-25T22:19:14+08:00",
+      "commit": "40b1dd01",
+      "bytes": 43143,
+      "sha256": "f0e48c000d246d15ba8fbcae3775e524526e1aacc201493c48fb34df3bf80f09",
+      "title": "三通道发布 + 清理测试标记",
+      "summary": "发布通道补强为三通道（WorkBuddy 资料库 / 报纸站点 / GitHub raw）；移除 22:14 链路验证临时标记（该测试版不入档）。",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.1",
+      "snapshot": "2026-12-03_1701_V4.1.md",
+      "committedAt": "2026-12-03T17:01:28+08:00",
+      "commit": "756dbfe9",
+      "bytes": 44413,
+      "sha256": "29e545d3fff43bcbffeccfd2462c74265eb6829350456b029076f8f33b62657d",
+      "title": "标签池收敛：期级关联优先",
+      "summary": "L1 §5.3 增「期级关联优先 + 标签池收敛」：单期标签 ≤24 个、≥12 条沿用往期，质检第 26 项同步扩写。",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.1",
+      "snapshot": "2026-12-03_1811_V4.1.md",
+      "committedAt": "2026-12-03T18:11:36+08:00",
+      "commit": "69184e63",
+      "bytes": 46190,
+      "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
+      "title": "复用期数门槛（当前生效）",
+      "summary": "再增「复用期数门槛」：主题标签 ≥6 个覆盖 ≥4 期、≥4 个覆盖 ≥8 期；新增标签须有后续 ≥4 期前景。2026-12-04 归档时内容未再变。",
+      "status": "current"
+    }
+  ]
+}

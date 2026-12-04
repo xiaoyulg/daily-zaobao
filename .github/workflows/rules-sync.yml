@@ -90,13 +90,20 @@ jobs:
               out.write('file=%s\n' % name)
           PY
 
-      - name: 提交更新后的版本清单
+      - name: 归档本次规则快照
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          # 幂等：同一 sha256 已入档时只校准 current 指针，不重复写快照
+          python3 rules/archive_rules.py --message "$COMMIT_MSG"
+
+      - name: 提交更新后的版本清单与归档
         run: |
           git config user.name "zaobao-rules-bot"
           git config user.email "zaobao-rules-bot@users.noreply.github.com"
-          git add rules/manifest.json
+          git add rules/manifest.json rules/archive
           if git diff --cached --quiet; then
-            echo "manifest 无变化，跳过提交"
+            echo "manifest 与归档均无变化，跳过提交"
           else
             git commit -m "chore: 刷新规则版本清单至 ${{ steps.rules.outputs.version }} [skip ci]"
             # 规则推送与人工提交可能同时发生：先 rebase 再 push，避免 non-fast-forward 直接失败

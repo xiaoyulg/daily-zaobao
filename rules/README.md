@@ -35,8 +35,9 @@ PUT `https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/rules/zaobao-pr
 
 1. GitHub Actions 校验规则首行与字节数（< 40000 字节拒绝）；
 2. 自动重写 `rules/manifest.json`：版本号、SHA256、字节数、更新时间、变更记录；
-3. 自动 POST Cloudflare `/api/rules/refresh` 刷新缓存；
-4. 所有端下次读取 `https://zaobao.sdgzu.edu.kg/api/rules/current` 就是新版本。
+3. 自动把本次规则原样存入 `rules/archive/` 并刷新 `archive/index.json`（同一 SHA 不重复入档）；
+4. 自动 POST Cloudflare `/api/rules/refresh` 刷新缓存；
+5. 所有端下次读取 `https://zaobao.sdgzu.edu.kg/api/rules/current` 就是新版本。
 
 通常十余秒内全端一致。
 
@@ -51,3 +52,12 @@ https://zaobao.sdgzu.edu.kg/api/rules/current
 ## 版本升级
 
 新版本用新文件名 `rules/zaobao-prompt-V4.2.md`（依此类推），不要覆盖旧文件。manifest 会自动指向最新版本。云端任务每次运行都会检查 `rules/` 目录是否有更高版本并自动切换。
+
+## 归档与检索
+
+- 时间线与口径：`rules/ARCHIVE.md`；机器索引：`rules/archive/index.json`；快照：`rules/archive/YYYY-MM-DD_HHMM_Vx.y.md`（原样副本，只增不改）。
+- 规则变更后工作流会自动调用 `rules/archive_rules.py`：生成快照、更新索引、在 `manifest.json` 写入 `archive` 指针；同一 SHA256 不会重复入档。
+- 临时验证标记、调试占位不入档。
+- 查历史：`grep -rn "关键词" rules/archive/*.md`，或按文件名日期直接定位。
+- 各端离线副本：`python3 rules/sync_rules.py --dir ~/.zaobao-rules --with-archive`（校验 SHA 后落盘，`--check` 只比对）。
+- 想手工补档：`python3 rules/archive_rules.py --message "改了什么"`，可加 `--dry-run` 预览。
