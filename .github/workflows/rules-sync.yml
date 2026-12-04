@@ -99,6 +99,9 @@ jobs:
             echo "manifest 无变化，跳过提交"
           else
             git commit -m "chore: 刷新规则版本清单至 ${{ steps.rules.outputs.version }} [skip ci]"
+            # 规则推送与人工提交可能同时发生：先 rebase 再 push，避免 non-fast-forward 直接失败
+            git fetch origin main
+            git rebase origin/main
             git push
           fi
 
@@ -107,7 +110,17 @@ jobs:
           KEY="${{ secrets.RULES_REFRESH_KEY }}"
           if [ -z "$KEY" ]; then KEY="292930e38c35c1833331977875421058"; fi
           echo "刷新版本 ${{ steps.rules.outputs.version }} (${{ steps.rules.outputs.sha256 }})"
-          curl -4 -sS --max-time 60 -X POST \
-            -H "X-Rules-Key: $KEY" \
-            "https://zaobao.sdgzu.edu.kg/api/rules/refresh?cb=$RANDOM"
-          echo
+          # Worker 部署可能比规则文件提交晚几十秒，重试到刷新成功或超时
+          for i in $(seq 1 12); do
+            RESP=$(curl -4 -sS --max-time 60 -X POST \
+              -H "X-Rules-Key: $KEY" \
+              "https://zaobao.sdgzu.edu.kg/api/rules/refresh?cb=$RANDOM" || true)
+            echo "$RESP"
+            if echo "$RESP" | grep -q '"ok":true'; then
+              exit 0
+            fi
+            echo "第 $i 次刷新未成功，10 秒后重试"
+            sleep 10
+          done
+          echo "Cloudflare 规则刷新失败"
+          exit 1
