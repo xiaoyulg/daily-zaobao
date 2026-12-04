@@ -104,6 +104,13 @@ def main():
         current["commit"] = hit.get("commit") or current["commit"]
         for e in entries:
             e["status"] = "current" if e is hit else "superseded"
+        arch = mf.get("archive") or {}
+        if (idx.get("current") == current and idx.get("count") == len(entries)
+                and idx.get("ruleVersion") == version
+                and arch.get("latestSnapshot") == current["snapshot"]
+                and arch.get("count") == len(entries)):
+            print("索引与清单均无变化，跳过写入")
+            return 0
     else:
         name = snapshot_name(mf.get("updatedAt"), version)
         dst = os.path.join(archive_dir, name)
