@@ -1,2 +1,9 @@
 node_modules/
 .DS_Store
+
+# 邮件投递：本机密钥与运行日志不入库
+zaobao-mail/logs/
+zaobao-mail/*.env
+mail.env
+__pycache__/
+*.pyc

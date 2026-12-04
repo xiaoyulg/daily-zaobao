@@ -27,3 +27,13 @@
 - `index.html` — 单页应用首页
 - `manifesto.html` — 创刊词
 - `admin.html` — 管理后台
+- `rules/` — 生产提示词与版本清单（各端读取的唯一权威）
+- `zaobao-mail/` — 邮件投递脚本与通道说明
+
+## 邮件投递
+
+订阅者每天收到一封邮件版枣报，发件人 `每日枣报 <daily@zaobao.sdgzu.edu.kg>`，通道为 Cloudflare Email Service。
+
+- 投递脚本：`zaobao-mail/deliver.py`（一人一封、无 bcc），说明见 [`zaobao-mail/README.md`](zaobao-mail/README.md)
+- 任何客户端拉取该目录即可运行，密钥放本地 `~/.config/zaobao/mail.env`，不入库
+- 更新脚本：`python3 deliver.py --self-update`
