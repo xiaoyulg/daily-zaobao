@@ -1,7 +1,9 @@
 name: 规则变更同步
 
 # 手机端/桌面端只要 push rules/zaobao-prompt-*.md，就自动更新版本清单并通知 Cloudflare 刷新缓存。
-# manifest.json 的改动不触发本工作流（避免回环）；工作流自己提交 manifest 时用 [skip ci]。
+# manifest.json 与 rules/archive/ 的改动不触发本工作流（路径过滤只认 rules/zaobao-prompt-*.md），
+# 因此工作流提交清单时不再加 [skip ci]，否则 Cloudflare Workers Builds 会跳过部署，
+# 导致归档快照与索引传不到站点。
 
 on:
   push:
@@ -105,7 +107,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "manifest 与归档均无变化，跳过提交"
           else
-            git commit -m "chore: 刷新规则版本清单至 ${{ steps.rules.outputs.version }} [skip ci]"
+            git commit -m "chore: 刷新规则版本清单与归档至 ${{ steps.rules.outputs.version }}"
             # 规则推送与人工提交可能同时发生：先 rebase 再 push，避免 non-fast-forward 直接失败
             git fetch origin main
             git rebase origin/main
