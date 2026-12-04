@@ -1,39 +1,108 @@
-# 每日枣报
+# 每日枣报 · 邮件投递
 
-每天十条要闻，附枣评。独立、克制、有态度。
+把当天已发布的枣报，按订阅名单逐人投递。发信通道是 **Cloudflare Email Service**，
+发件人 `每日枣报 <daily@zaobao.sdgzu.edu.kg>`，带独立 SPF / DKIM / DMARC。
 
-《每日枣报》是一份每日更新的中文新闻简报：选取当天国内外值得关注的十条要闻，每条附一段短评（"枣评"），并在文末收录若干金句。内容由自动化流程每日生成并发布。
+本目录是唯一权威版本。任何客户端（本机、另一台电脑、云端定时任务）拉取本目录即可运行，
+不需要手工拷贝脚本。
 
-## 在线阅读
+## 文件
 
-- **首页（最新一期）**：https://zaobao.sdgzu.edu.kg
-- **今日一期**：https://zaobao.sdgzu.edu.kg/p/2026-11-22
-- **创刊词**：https://zaobao.sdgzu.edu.kg/manifesto.html
-- **站点地图**：https://zaobao.sdgzu.edu.kg/sitemap.xml
+| 文件 | 作用 |
+|---|---|
+| `deliver.py` | 主程序：读订阅者、读当日 JSON、渲染、逐人发送、写日志、自更新 |
+| `render.py` | 把一期 JSON 渲染成 HTML 与纯文本邮件体 |
+| `mail.env.example` | 配置模板，复制到 `~/.config/zaobao/mail.env` 后填值 |
 
-每一期都有可直接访问、便于分享和搜索引擎收录的静态页面，地址格式为 `https://zaobao.sdgzu.edu.kg/p/YYYY-MM-DD`。首页同时提供往期归档、标签网与共享留言。
+## 快速开始（新客户端）
 
-## 关于本站
+```bash
+mkdir -p ~/zaobao-mail && cd ~/zaobao-mail
+for f in deliver.py render.py mail.env.example; do
+  curl -fsSLO "https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/zaobao-mail/$f"
+done
 
-- 站点基于 Cloudflare Workers + KV 搭建，内容源文件保存在本仓库 `posts/` 目录。
-- 每期数据为 JSON 格式，包含日期、主标题、十条新闻（事实摘要、枣评、金句、原文来源）与金句列表。
-- 浏览量、点赞与留言通过 Cloudflare KV 跨设备同步。
+mkdir -p ~/.config/zaobao
+cp mail.env.example ~/.config/zaobao/mail.env
+chmod 600 ~/.config/zaobao/mail.env
+$EDITOR ~/.config/zaobao/mail.env      # 填入 ZAOBAO_SUB_KEY 与 CLOUDFLARE_API_TOKEN
 
-## 仓库结构
+python3 deliver.py --check             # 应列出订阅者与验证状态
+python3 deliver.py --date 2026-12-04 --dry-run   # 只渲染，不发信
+```
 
-- `posts/` — 各期内容（JSON）与索引
-- `worker.js` — Cloudflare Worker：API、服务端渲染文章页、sitemap、robots
-- `assets/` — 前端脚本与样式
-- `index.html` — 单页应用首页
-- `manifesto.html` — 创刊词
-- `admin.html` — 管理后台
-- `rules/` — 生产提示词与版本清单（各端读取的唯一权威）
-- `zaobao-mail/` — 邮件投递脚本与通道说明
+后续代码更新不需要重新下载，直接：
 
-## 邮件投递
+```bash
+python3 deliver.py --self-update
+```
 
-订阅者每天收到一封邮件版枣报，发件人 `每日枣报 <daily@zaobao.sdgzu.edu.kg>`，通道为 Cloudflare Email Service。
+## 配置
 
-- 投递脚本：`zaobao-mail/deliver.py`（一人一封、无 bcc），说明见 [`zaobao-mail/README.md`](zaobao-mail/README.md)
-- 任何客户端拉取该目录即可运行，密钥放本地 `~/.config/zaobao/mail.env`，不入库
-- 更新脚本：`python3 deliver.py --self-update`
+配置读取顺序：**环境变量 → `~/.config/zaobao/mail.env` → 内置默认值**。
+`mail.env` 是 `KEY=VALUE` 格式，`#` 开头为注释。
+
+| 键 | 必填 | 说明 |
+|---|---|---|
+| `ZAOBAO_SUB_KEY` | 是 | 站点 `/api/subscribers` 的 `X-Sub-Key` |
+| `CLOUDFLARE_API_TOKEN` | 跨端时推荐 | 需 `Email Sending:Write`、`Email Routing:Read`（`--ensure` 还需 Write） |
+| `ZAOBAO_ACCOUNT_ID` | 否 | 默认已内置 |
+| `ZAOBAO_SITE` | 否 | 默认 `https://zaobao.sdgzu.edu.kg` |
+| `ZAOBAO_REPLY_TO` | 否 | 默认 `zaobao@sdgzu.edu.kg`，需在 Email Routing 里有转发规则 |
+
+鉴权优先用 `CLOUDFLARE_API_TOKEN`。没有时回退到 wrangler 的 OAuth 凭据
+（macOS `~/Library/Preferences/.wrangler/`、Linux `~/.config/.wrangler/`、Windows `%APPDATA%`），
+令牌过期会自动刷新并写回，不影响 wrangler 自身登录。
+
+**密钥不要提交进仓库。** `mail.env` 与本目录 `logs/` 均已在 `.gitignore` 中排除。
+
+## 命令
+
+```bash
+python3 deliver.py --date 2026-12-04            # 正常投递
+python3 deliver.py --date 2026-12-04 --dry-run  # 渲染但不发送
+python3 deliver.py --check                      # 看订阅者与收件人验证状态
+python3 deliver.py --date 2026-12-04 --ensure   # 先把收件人加入验证名单，再投递
+python3 deliver.py --date 2026-12-04 --only a@b.com   # 只补发某一位
+python3 deliver.py --self-update                # 从仓库同步最新脚本
+```
+
+投递结果写 `logs/deliver-<date>.json`，含 `message_id`、`queued`、`delivered`、`bounced`。
+
+## 行为约定
+
+- **一人一封**，不使用 `bcc`：避免订阅者互相看到地址，也避免同一地址被重复投递。
+- 当日 JSON 优先从 GitHub raw 取，失败回退站点 `posts/<date>.json`；两者都失败则报“当日内容不可读”。
+- 只投递已发布内容，不生成新闻、不改网站。
+
+## 已知限制
+
+**1. Workers Free 只能发给已验证收件地址**
+
+未验证的地址会返回 `10208 recipient_plan_restricted`。用 `--ensure` 会把地址加入
+Cloudflare Email Routing 的 destination addresses，Cloudflare 会给该邮箱发一封验证信，
+**必须本人点击**后才生效。升级 Workers Paid（$5/月）可解除该限制。
+
+**2. 新发信域容易被判垃圾邮件**
+
+`zaobao.sdgzu.edu.kg` 是新建子域，发信信誉从零开始；`.edu.kg` 整体信任度偏低。
+冷启动期的正常现象是进垃圾箱，不是发送失败。改善手段：
+
+- 让收件人把邮件标记「非垃圾邮件」，并把 `daily@zaobao.sdgzu.edu.kg` 加入安全发件人
+- 保持稳定低量发信（每天一封、固定时间），不要短时间群发
+- 补齐子域 SPF：在 Cloudflare DNS 加 `TXT zaobao` = `v=spf1 include:_spf.mx.cloudflare.net ~all`
+
+**3. 显示名必须是 RFC 2047 编码**
+
+Cloudflare 发信 API 的 `from` 只接受字符串，不支持 `{name, email}` 对象，也不接受原始 UTF-8。
+中文显示名只能写成 `=?UTF-8?B?5q+P5pel5p6j5oql?= <daily@zaobao.sdgzu.edu.kg>`。
+
+## 排障
+
+| 现象 | 处理 |
+|---|---|
+| `10208 recipient_plan_restricted` | 收件人未验证，跑 `--ensure`，让对方点 Cloudflare 验证信 |
+| `10001 invalid_request_schema` | `from` 用了原始 UTF-8 显示名，改回 `FROM_HEADER` |
+| 收到但在垃圾箱 | 见上文「已知限制 2」，属冷启动信誉问题 |
+| `缺少订阅密钥 ZAOBAO_SUB_KEY` | 在 `~/.config/zaobao/mail.env` 里补上 |
+| 未找到 wrangler 登录凭据 | 配 `CLOUDFLARE_API_TOKEN`，或执行 `npx wrangler login` |
