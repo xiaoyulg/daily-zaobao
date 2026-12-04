@@ -109,18 +109,48 @@ jobs:
         run: |
           KEY="${{ secrets.RULES_REFRESH_KEY }}"
           if [ -z "$KEY" ]; then KEY="292930e38c35c1833331977875421058"; fi
-          echo "刷新版本 ${{ steps.rules.outputs.version }} (${{ steps.rules.outputs.sha256 }})"
-          # Worker 部署可能比规则文件提交晚几十秒，重试到刷新成功或超时
+          WANT="${{ steps.rules.outputs.sha256 }}"
+          BASE="https://zaobao.sdgzu.edu.kg"
+          echo "目标版本 ${{ steps.rules.outputs.version }} ($WANT)"
+
+          # 判断响应是不是 Cloudflare 托管挑战页（Actions 出口 IP 常被 bot 防护拦截）
+          is_challenge() {
+            echo "$1" | grep -qE '_cf_chl_opt|cf-browser-verification|__cf_chl_rt_tk'
+          }
+
+          ok=0; blocked=0
           for i in $(seq 1 12); do
-            RESP=$(curl -4 -sS --max-time 60 -X POST \
-              -H "X-Rules-Key: $KEY" \
-              "https://zaobao.sdgzu.edu.kg/api/rules/refresh?cb=$RANDOM" || true)
-            echo "$RESP"
-            if echo "$RESP" | grep -q '"ok":true'; then
-              exit 0
+            # 先看读取路径是否已经是目标版本（getRules 每次比对站点 manifest，不一致会自行换版）
+            V=$(curl -4 -sS --max-time 30 "$BASE/api/rules/version?cb=$RANDOM" || true)
+            if echo "$V" | grep -q "\"sha256\":\"$WANT\""; then
+              echo "读取路径已是目标版本，无需刷新"
+              ok=1; break
             fi
-            echo "第 $i 次刷新未成功，10 秒后重试"
+            if is_challenge "$V"; then
+              echo "读取接口返回 Cloudflare 挑战页"; blocked=1; break
+            fi
+
+            RESP=$(curl -4 -sS --max-time 60 -X POST -H "X-Rules-Key: $KEY" \
+              "$BASE/api/rules/refresh?cb=$RANDOM" || true)
+            if echo "$RESP" | grep -q '"ok":true'; then
+              echo "主动刷新成功"
+              ok=1; break
+            fi
+            if is_challenge "$RESP"; then
+              echo "刷新接口返回 Cloudflare 挑战页"; blocked=1; break
+            fi
+            echo "第 $i 次未成功：$(echo "$RESP" | head -c 200)"
             sleep 10
           done
-          echo "Cloudflare 规则刷新失败"
+
+          if [ "$ok" = "1" ]; then
+            exit 0
+          fi
+          if [ "$blocked" = "1" ]; then
+            # 非致命：Worker 每次读取都会比对站点 rules/manifest.json 的 SHA，
+            # 发现不一致就自动回源站点文件并重写 KV，因此不刷新也不会长期返回旧规则。
+            echo "::warning::Cloudflare 托管挑战拦截了 Actions 出口 IP，已跳过主动刷新；规则将在下次读取时按已部署的站点文件自动换版。"
+            exit 0
+          fi
+          echo "Cloudflare 规则刷新失败（非挑战类错误）"
           exit 1
