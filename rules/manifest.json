@@ -6,7 +6,7 @@
   "bytes": 46190,
   "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
   "effectiveFrom": "2026-11-25",
-  "updatedAt": "2026-12-04T17:49:48+08:00",
+  "updatedAt": "2026-12-04T20:26:47+08:00",
   "changelog": [
     "L0 读者的单一性：期号/账本/元话语不入正文",
     "L0 中文文法与造词：禁自造词，三问判定，一票否决",
@@ -28,8 +28,8 @@
       "version": "V4.1",
       "file": "zaobao-prompt-V4.1.md",
       "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
-      "updatedAt": "2026-12-04T17:49:48+08:00",
-      "commit": "2c00503b",
+      "updatedAt": "2026-12-04T20:26:47+08:00",
+      "commit": "4e0d3d4c",
       "bytes": 46190
     }
   ]
