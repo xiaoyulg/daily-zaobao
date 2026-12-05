@@ -19,6 +19,16 @@ def mark_quote(text, quote):
     return ce
 
 
+
+def editor_note(d):
+    """结尾总评正文：优先 editorNote；旧期次没有该字段时，把金句并成一段，不再编号。"""
+    note = str(d.get("editorNote") or "").strip()
+    if note:
+        return note
+    qs = [str(q).strip() for q in (d.get("goldenQuotes") or []) if str(q).strip()]
+    return "".join(q if q[-1] in "。！？…" else q + "。" for q in qs)
+
+
 def build_html(d):
     parts = []
     a = parts.append
@@ -71,12 +81,11 @@ def build_html(d):
         a('</div>')
     a('</div>')
 
-    gq = d.get("goldenQuotes")
-    if gq:
+    note = editor_note(d)
+    if note:
         a('<div style="background:#f5ede1;border:1px solid #e6dccd;border-radius:3px;padding:18px 20px;margin-top:26px;">')
-        a('<div style="font-size:12px;font-weight:bold;letter-spacing:3px;color:#9c2b25;margin-bottom:10px;">本 期 金 句</div>')
-        for q in gq:
-            a('<div style="font-size:14px;line-height:1.9;color:#5b3a30;margin-bottom:6px;">· ' + e(q) + '</div>')
+        a('<div style="font-size:12px;font-weight:bold;letter-spacing:3px;color:#9c2b25;margin-bottom:12px;">总 编 辑 时 间</div>')
+        a('<p style="font-size:14.5px;line-height:1.95;color:#5b3a30;margin:0;text-align:justify;">' + e(note) + '</p>')
         a('</div>')
 
     a('<div style="border-top:1px solid #e6dccd;margin-top:26px;padding-top:16px;font-size:12px;line-height:1.9;color:#8a7c6d;">')
@@ -127,12 +136,11 @@ def build_text(d):
         if item.get("comment"):
             lines.append("枣评｜" + str(item["comment"]))
 
-    gq = d.get("goldenQuotes")
-    if gq:
+    note = editor_note(d)
+    if note:
         lines.append("")
-        lines.append("【本期金句】")
-        for q in gq:
-            lines.append("· " + str(q))
+        lines.append("【总编辑时间】")
+        lines.append(note)
 
     lines.append("")
     lines.append("在线阅读：https://zaobao.sdgzu.edu.kg/#/" + str(date))
