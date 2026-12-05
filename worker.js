@@ -109,11 +109,11 @@ async function handleShare(req, env, url) {
     back = origin + '/#/' + date;
   } else {
     title = issue.subtitle || ('每日枣报 · ' + date);
-    desc = issue.lead || (issue.goldenQuotes && issue.goldenQuotes[0]) || ('每日枣报 · ' + date);
+    desc = issue.lead || (issue.editorNote || '').slice(0, 90) || (issue.goldenQuotes && issue.goldenQuotes[0]) || ('每日枣报 · ' + date);
   }
   var canonical = origin + '/s?date=' + date + (no ? '&no=' + no : '');
   var html = shareHTML({
-    title: title, desc: desc, quote: item ? (item.quote || '') : (issue.goldenQuotes && issue.goldenQuotes[0]) || '',
+    title: title, desc: desc, quote: item ? (item.quote || '') : ((issue.editorNote || '').slice(0, 70) || (issue.goldenQuotes && issue.goldenQuotes[0]) || ''),
     lead: item ? '' : (issue.lead || ''), extra: extra, date: date, no: no,
     image: image, canonical: canonical, back: back
   });
@@ -136,10 +136,19 @@ function srcLink(s) {
   return '<a href="https://www.baidu.com/s?wd=' + encodeURIComponent(String(s || '')) + '" rel="noopener noreferrer">' + nm + '</a>';
 }
 
+function markQuote(text, q) {
+  var t = esc(text);
+  var qe = q ? esc(q) : '';
+  if (!qe) return t;
+  var i = t.indexOf(qe);
+  if (i < 0) return t;
+  return t.slice(0, i) + '<span style="background:#ecc7c0;color:#7d1f1a;font-weight:bold;padding:0 2px;border-radius:2px;">' + qe + '</span>' + t.slice(i + qe.length);
+}
+
 function articleHTML(issue, date, origin) {
   var title = issue.subtitle || issue.title || ('每日枣报 · ' + date);
   var fullTitle = title + ' · 每日枣报';
-  var desc = issue.lead || (issue.goldenQuotes && issue.goldenQuotes[0]) || ('每日枣报 ' + date + ' 十条要闻与枣评');
+  var desc = issue.lead || (issue.editorNote || '').slice(0, 90) || (issue.goldenQuotes && issue.goldenQuotes[0]) || ('每日枣报 ' + date + ' 十条要闻与枣评');
   var canonical = origin + '/p/' + date;
   var image = origin + '/assets/cover.png';
 
@@ -148,14 +157,16 @@ function articleHTML(issue, date, origin) {
   items.forEach(function (it, i) {
     body += '<article class="news-item"><h2>' + pad2(i + 1) + ' ' + esc(it.title || '') + '</h2>';
     if (it.facts) body += '<p class="facts">' + esc(it.facts) + '</p>';
-    if (it.comment) body += '<p class="comment">' + esc(it.comment) + '</p>';
-    if (it.quote) body += '<blockquote>' + esc(it.quote) + '</blockquote>';
+    if (it.comment) body += '<p class="comment">' + (issue.editorNote ? markQuote(it.comment, it.quote) : esc(it.comment)) + '</p>';
+    if (it.quote && !issue.editorNote) body += '<blockquote>' + esc(it.quote) + '</blockquote>';
     if (it.sources && it.sources.length) {
       body += '<p class="sources">来源：' + it.sources.map(srcLink).join(' · ') + '</p>';
     }
     body += '</article>';
   });
-  if (issue.goldenQuotes && issue.goldenQuotes.length) {
+  if (issue.editorNote) {
+    body += '<section class="golden"><h2>总编辑时间</h2><p>' + esc(issue.editorNote) + '</p></section>';
+  } else if (issue.goldenQuotes && issue.goldenQuotes.length) {
     body += '<section class="golden"><h2>本期金句</h2><ol>';
     issue.goldenQuotes.forEach(function (q) { body += '<li>' + esc(q) + '</li>'; });
     body += '</ol></section>';
@@ -204,7 +215,7 @@ function articleHTML(issue, date, origin) {
     '.facts{font-size:15px;color:#3a342d;margin:0 0 10px}.comment{font-size:15px;color:#5a5046;margin:0 0 10px;padding-left:12px;border-left:3px solid #d9a9a4}' +
     'blockquote{margin:0 0 10px;padding:12px 16px;background:#fff;border-radius:8px;font-family:Georgia,"Songti SC",serif;font-size:17px;color:#8f201b}' +
     '.sources{font-size:12px;color:#8a8075}.sources a{color:#b33028;text-decoration:none}' +
-    '.golden{margin-top:30px;padding:20px;background:#fff;border-radius:12px}.golden h2{font-size:17px;color:#7a1a16;margin:0 0 10px}.golden ol{padding-left:22px;margin:0;color:#4a423a}.golden li{margin:6px 0}' +
+    '.golden{margin-top:30px;padding:20px;background:#fff;border-radius:12px}.golden h2{font-size:17px;color:#7a1a16;margin:0 0 10px}.golden ol{padding-left:22px;margin:0;color:#4a423a}.golden li{margin:6px 0}.golden p{margin:0;font-size:16px;line-height:1.85;color:#4a423a;text-align:justify}' +
     '.back{display:inline-block;margin-top:30px;background:#b33028;color:#fff;text-decoration:none;padding:11px 24px;border-radius:999px;font-size:14px}' +
     'footer{text-align:center;color:#9a9085;font-size:12px;padding:24px 20px 40px}' +
     '@media(max-width:480px){h1{font-size:23px}.news-item h2{font-size:17px}}' +
