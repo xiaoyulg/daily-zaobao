@@ -92,17 +92,17 @@ Cloudflare Email Routing 的 destination addresses，Cloudflare 会给该邮箱�
 - 保持稳定低量发信（每天一封、固定时间），不要短时间群发
 - 补齐子域 SPF：在 Cloudflare DNS 加 `TXT zaobao` = `v=spf1 include:_spf.mx.cloudflare.net ~all`
 
-**3. 显示名必须是 RFC 2047 编码**
+**3. 显示名用结构化地址对象，不要手写 RFC 2047**
 
-Cloudflare 发信 API 的 `from` 只接受字符串，不支持 `{name, email}` 对象，也不接受原始 UTF-8。
-中文显示名只能写成 `=?UTF-8?B?5q+P5pel5p6j5oql?= <daily@zaobao.sdgzu.edu.kg>`。
+REST 接口的 `from` 用对象 `{"address": "daily@zaobao.sdgzu.edu.kg", "name": "每日枣报"}`（Workers binding 才是 `{email, name}`）。
+把 `=?UTF-8?B?...?= <addr>` 塞进字符串 `from` 会被 Cloudflare 当作字面显示名，Outlook 列表里会显示成编码串；原始 UTF-8 字符串会报 `invalid_request_schema`。
 
 ## 排障
 
 | 现象 | 处理 |
 |---|---|
 | `10208 recipient_plan_restricted` | 收件人未验证，跑 `--ensure`，让对方点 Cloudflare 验证信 |
-| `10001 invalid_request_schema` | `from` 用了原始 UTF-8 显示名，改回 `FROM_HEADER` |
+| `10001 invalid_request_schema` | `from` 格式非法：改用 `FROM_ADDR`（`address`/`name` 对象） |
 | 收到但在垃圾箱 | 见上文「已知限制 2」，属冷启动信誉问题 |
 | `缺少订阅密钥 ZAOBAO_SUB_KEY` | 在 `~/.config/zaobao/mail.env` 里补上 |
 | 未找到 wrangler 登录凭据 | 配 `CLOUDFLARE_API_TOKEN`，或执行 `npx wrangler login` |
