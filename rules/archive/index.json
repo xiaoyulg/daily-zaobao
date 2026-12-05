@@ -1,17 +1,17 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-04T22:25:38+08:00",
-  "ruleVersion": "V4.1",
+  "archivedAt": "2026-12-05T18:20:53+08:00",
+  "ruleVersion": "V4.2",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 5,
+  "count": 6,
   "current": {
-    "version": "V4.1",
-    "snapshot": "2026-12-03_1811_V4.1.md",
-    "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
-    "bytes": 46190,
-    "committedAt": "2026-12-03T18:11:36+08:00",
-    "commit": "69184e63"
+    "version": "V4.2",
+    "snapshot": "2026-12-05_1820_V4.2.md",
+    "sha256": "1a48b44f5f94e98e1b92c6cc2ad34178dad553c3f8e55f4f144a4ac334e43cec",
+    "bytes": 49144,
+    "committedAt": "2026-12-05T18:20:53+08:00",
+    "commit": "029e31c1"
   },
   "entries": [
     {
@@ -67,6 +67,17 @@
       "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
       "title": "复用期数门槛（当前生效）",
       "summary": "再增「复用期数门槛」：主题标签 ≥6 个覆盖 ≥4 期、≥4 个覆盖 ≥8 期；新增标签须有后续 ≥4 期前景。2026-12-04 归档时内容未再变。",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.2",
+      "snapshot": "2026-12-05_1820_V4.2.md",
+      "committedAt": "2026-12-05T18:20:53+08:00",
+      "commit": "029e31c1",
+      "bytes": 49144,
+      "sha256": "1a48b44f5f94e98e1b92c6cc2ad34178dad553c3f8e55f4f144a4ac334e43cec",
+      "title": "V4.2 规则更新",
+      "summary": "rules(V4.2): replace golden quote list with single-paragraph editor note",
       "status": "current"
     }
   ]
