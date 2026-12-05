@@ -62,8 +62,9 @@ ACCOUNT_ID = cfg("ZAOBAO_ACCOUNT_ID", "b4a21c12465e6e5d458ed5c45099d295")
 ZONE_ID = cfg("ZAOBAO_ZONE_ID", "9d60d8bc8bab05d71994f55d461e8d6f")
 FROM_EMAIL = cfg("ZAOBAO_FROM_EMAIL", "daily@zaobao.sdgzu.edu.kg")
 FROM_NAME = "每日枣报"
-# Cloudflare 只接受 ASCII 或 RFC 2047 编码的显示名，原始 UTF-8 会被判非法 schema
-FROM_HEADER = "=?UTF-8?B?5q+P5pel5p6j5oql?= <%s>" % FROM_EMAIL
+# REST 接口的命名地址必须用 address/name 对象；把 RFC 2047 串塞进字符串 from
+# 会被 Cloudflare 当作字面显示名，Outlook 里就显示成编码串。
+FROM_ADDR = {"address": FROM_EMAIL, "name": FROM_NAME}
 SITE = cfg("ZAOBAO_SITE", "https://zaobao.sdgzu.edu.kg")
 REPLY_TO = cfg("ZAOBAO_REPLY_TO", "zaobao@sdgzu.edu.kg")
 # 订阅接口密钥：必须由 mail.env 或环境变量提供，仓库中不含明文
@@ -140,7 +141,8 @@ def token():
         "client_id": CLIENT_ID,
     }).encode()
     req = urllib.request.Request("https://dash.cloudflare.com/oauth2/token", data=body,
-                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+                                 headers={"Content-Type": "application/x-www-form-urlencoded",
+                                 "User-Agent": "wrangler/zaobao"})
     with urllib.request.urlopen(req, timeout=30) as r:
         d = json.loads(r.read().decode())
     new_exp = (datetime.datetime.now(datetime.timezone.utc) +
@@ -219,7 +221,7 @@ def ensure_destination(email):
 def send_one(email, subject, html, text):
     payload = {
         "to": [email],
-        "from": FROM_HEADER,
+        "from": FROM_ADDR,
         "subject": subject,
         "html": html,
         "text": text,
