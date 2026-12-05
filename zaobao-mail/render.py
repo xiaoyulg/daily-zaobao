@@ -1,11 +1,34 @@
 #!/usr/bin/env python3
 """把一期枣报 JSON 渲染成邮件 HTML / 纯文本。"""
 import html
+import re
 import sys
 
 
 def e(s):
     return html.escape(str(s), quote=False)
+
+
+
+# 关键数据标记：只标金额、比例、规模等硬指标，每段最多 3 处，避免满屏高亮
+_METRIC = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:%|％|个百分点|倍|亿美元|万美元|亿元|万元|美元|万人|亿人|元|公里|艘|枚|所|摄氏度|℃)"
+)
+
+
+def mark_key(s, limit=3):
+    """转义后给关键数字加一层浅色底纹；不做结构改写。"""
+    text = html.escape(str(s), quote=False)
+    n = [0]
+
+    def repl(m):
+        if n[0] >= limit:
+            return m.group(0)
+        n[0] += 1
+        return ('<span style="background:#f6e7c4;color:#4a3a2a;font-weight:bold;'
+                'padding:0 2px;border-radius:2px;">%s</span>' % m.group(0))
+
+    return _METRIC.sub(repl, text)
 
 
 def build_html(d):
@@ -32,7 +55,7 @@ def build_html(d):
         for item in edu.get("items", []):
             a('<div style="margin-bottom:14px;padding-left:12px;border-left:2px solid #d9b48f;">')
             a('<div style="font-size:14px;font-weight:bold;line-height:1.6;">[' + e(item.get("region", "")) + '] ' + e(item.get("headline", "")) + '</div>')
-            a('<div style="font-size:14px;line-height:1.85;margin-top:6px;color:#4a4038;">' + e(item.get("facts", "")) + '</div>')
+            a('<div style="font-size:14px;line-height:1.85;margin-top:6px;color:#4a4038;">' + mark_key(item.get("facts", "")) + '</div>')
             srcs = " · ".join(e(s.get("name", "")) for s in item.get("sources", []) if s.get("name"))
             if srcs:
                 a('<div style="font-size:12px;color:#9a8b7b;margin-top:5px;">来源：' + srcs + '</div>')
@@ -49,9 +72,9 @@ def build_html(d):
         a('<div style="margin-bottom:26px;">')
         a('<div style="font-size:18px;font-weight:bold;line-height:1.55;color:#2a2520;border-left:4px solid #9c2b25;padding-left:12px;">' + str(i) + '. ' + e(item.get("title", "")) + '</div>')
         if item.get("facts"):
-            a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;color:#4a4038;"><span style="color:#9c2b25;font-weight:bold;">事实｜</span>' + e(item["facts"]) + '</p>')
+            a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;color:#4a4038;"><span style="color:#9c2b25;font-weight:bold;">事实｜</span>' + mark_key(item["facts"]) + '</p>')
         if item.get("comment"):
-            a('<p style="font-size:14px;line-height:1.9;margin:0 0 8px;"><span style="color:#9c2b25;font-weight:bold;">枣评｜</span>' + e(item["comment"]) + '</p>')
+            a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;background:#f4ecde;border-left:3px solid #9c2b25;border-radius:0 4px 4px 0;padding:9px 11px;"><span style="color:#9c2b25;font-weight:bold;">枣评｜</span>' + e(item["comment"]) + '</p>')
         if item.get("quote"):
             a('<div style="font-size:14px;line-height:1.8;color:#9c2b25;font-weight:bold;margin:8px 0;">「' + e(item["quote"]) + '」</div>')
         srcs = " · ".join(e(s.get("name", "")) for s in item.get("sources", []) if s.get("name"))
