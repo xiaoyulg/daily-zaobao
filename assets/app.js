@@ -9,6 +9,30 @@
     });
   }
 
+
+  // 7.3.4 重点标记：把 quote 逐字嵌入枣评正文，包 .hl；quote 必须逐字摘自 comment。
+  function markQuote(comment, quote) {
+    var c = String(comment == null ? '' : comment);
+    var q = String(quote == null ? '' : quote);
+    if (!q || c.indexOf(q) < 0) return esc(c);
+    var i = c.indexOf(q);
+    return esc(c.slice(0, i)) + '<span class="hl">' + esc(q) + '</span>' + esc(c.slice(i + q.length));
+  }
+
+  // 7.3.2 总编辑时间正文：优先 editorNote；旧期次 goldenQuotes 兜底合并成一段，不编号。
+  function editorNoteText(issue) {
+    var note = String((issue && issue.editorNote) || '').trim();
+    if (note) return note;
+    var qs = (issue && issue.goldenQuotes) || [];
+    var merged = '';
+    qs.forEach(function (q) {
+      q = String(q || '').trim();
+      if (!q) return;
+      merged += q + (/[。！？…]$/.test(q) ? '' : '。');
+    });
+    return merged;
+  }
+
   function fmtDate(dateStr) {
     var parts = String(dateStr).split('-');
     if (parts.length !== 3) return String(dateStr);
@@ -265,7 +289,7 @@
     }
     html += '</div>';
 
-    if (issue.lead) html += '<div class="lead">' + esc(issue.lead) + '</div>';
+    if (issue.lead) html += '<div class="manifesto-quote lead-block">' + esc(issue.lead) + '</div>';
 
     var items = issue.items || [];
     items.forEach(function (it, n) {
@@ -284,8 +308,7 @@
       if (it.facts) html += '<p class="facts">' + linkifyFacts(it.facts, it.sources) + '</p>';
       if (it.comment) {
         html += '<div class="comment"><span class="comment-label">' + (isLast ? '轻松收尾' : '枣 评 · 吐槽') + '</span>';
-        html += '<div class="comment-text">' + esc(it.comment) + '</div>';
-        if (it.quote) html += '<div class="quote">' + esc(it.quote) + '</div>';
+        html += '<div class="comment-text">' + markQuote(it.comment, it.quote) + '</div>';
         html += '</div>';
       }
       var itemShare = window.ZaoShare
@@ -317,10 +340,13 @@
       html += '</section>';
     }
 
-    if (issue.goldenQuotes && issue.goldenQuotes.length) {
-      html += '<section class="golden"><h2>本期金句</h2><ol>';
-      issue.goldenQuotes.forEach(function (q) { html += '<li>' + esc(q) + '</li>'; });
-      html += '</ol></section>';
+    // 7.3.2 总编辑时间：一段成文的色块，不再用「本期金句」编号列表
+    var editorNote = editorNoteText(issue);
+    if (editorNote) {
+      html += '<section class="editor-note">';
+      html += '<div class="issue-kicker" style="margin:30px 0 12px;">总 编 辑 时 间</div>';
+      html += '<div class="manifesto-quote">' + esc(editorNote) + '</div>';
+      html += '</section>';
     }
 
     if (window.ZaoShare) {
