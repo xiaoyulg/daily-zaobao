@@ -142,7 +142,7 @@ function markQuote(text, q) {
   if (!qe) return t;
   var i = t.indexOf(qe);
   if (i < 0) return t;
-  return t.slice(0, i) + '<span style="background:#ecc7c0;color:#7d1f1a;font-weight:bold;padding:0 2px;border-radius:2px;">' + qe + '</span>' + t.slice(i + qe.length);
+  return t.slice(0, i) + '<span class="hl">' + qe + '</span>' + t.slice(i + qe.length);
 }
 
 function articleHTML(issue, date, origin) {
@@ -157,19 +157,25 @@ function articleHTML(issue, date, origin) {
   items.forEach(function (it, i) {
     body += '<article class="news-item"><h2>' + pad2(i + 1) + ' ' + esc(it.title || '') + '</h2>';
     if (it.facts) body += '<p class="facts">' + esc(it.facts) + '</p>';
-    if (it.comment) body += '<p class="comment">' + (issue.editorNote ? markQuote(it.comment, it.quote) : esc(it.comment)) + '</p>';
-    if (it.quote && !issue.editorNote) body += '<blockquote>' + esc(it.quote) + '</blockquote>';
+    if (it.comment) body += '<div class="comment"><span class="comment-label">' + (i === items.length - 1 ? '轻松收尾' : '枣 评 · 吐槽') + '</span>' + markQuote(it.comment, it.quote) + '</div>';
     if (it.sources && it.sources.length) {
       body += '<p class="sources">来源：' + it.sources.map(srcLink).join(' · ') + '</p>';
     }
     body += '</article>';
   });
-  if (issue.editorNote) {
-    body += '<section class="golden"><h2>总编辑时间</h2><p>' + esc(issue.editorNote) + '</p></section>';
-  } else if (issue.goldenQuotes && issue.goldenQuotes.length) {
-    body += '<section class="golden"><h2>本期金句</h2><ol>';
-    issue.goldenQuotes.forEach(function (q) { body += '<li>' + esc(q) + '</li>'; });
-    body += '</ol></section>';
+  // 7.3.2 总编辑时间：一段成文色块，不再用编号列表
+  var editorNote = String((issue.editorNote || '').toString()).trim();
+  if (!editorNote && issue.goldenQuotes && issue.goldenQuotes.length) {
+    var merged = '';
+    issue.goldenQuotes.forEach(function (q) {
+      q = String(q || '').trim();
+      if (q) merged += q + (/[。！？…]$/.test(q) ? '' : '。');
+    });
+    editorNote = merged;
+  }
+  if (editorNote) {
+    body += '<section class="editor-note"><div class="editor-kicker">总 编 辑 时 间</div>' +
+      '<div class="manifesto-quote">' + esc(editorNote) + '</div></section>';
   }
   var quoteArr = (issue.goldenQuotes || []).slice(0, 5);
   var ld = {
@@ -210,19 +216,19 @@ function articleHTML(issue, date, origin) {
     'header .wrap{padding:0}.brand{font-size:13px;letter-spacing:2px;opacity:.85;text-decoration:none;color:#fff}' +
     'h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:28px;line-height:1.4;margin:14px 0 8px;font-weight:600}' +
     '.date{font-size:13px;opacity:.8;letter-spacing:1px}' +
-    'main{padding:26px 20px 60px}.lead{font-size:16px;color:#5a5046;margin:0 0 26px}' +
+    'main{padding:26px 20px 60px}.lead-block{margin:28px 0 34px}' +
     '.news-item{padding:20px 0;border-bottom:1px solid #e8e0d5}.news-item h2{font-size:19px;line-height:1.5;margin:0 0 12px;color:#7a1a16}' +
-    '.facts{font-size:15px;color:#3a342d;margin:0 0 10px}.comment{font-size:15px;color:#5a5046;margin:0 0 10px;padding-left:12px;border-left:3px solid #d9a9a4}' +
-    'blockquote{margin:0 0 10px;padding:12px 16px;background:#fff;border-radius:8px;font-family:Georgia,"Songti SC",serif;font-size:17px;color:#8f201b}' +
+    '.facts{font-size:15px;color:#3a342d;margin:0 0 10px}.comment{font-size:15px;color:#4a423a;margin:0 0 10px;padding:14px 16px;background:#fff;border:1px solid #e6e2d9;border-radius:10px;line-height:2.05}.comment-label{display:inline-block;font-size:12px;font-weight:600;color:#9c2b25;letter-spacing:1px;margin-bottom:6px}.manifesto-quote{margin:26px 0;padding:18px 22px;background:#f7ece9;border-left:3px solid #9c2b25;border-radius:0 8px 8px 0;font-size:16px;line-height:1.85;color:#1c1a17}.hl{background:linear-gradient(transparent 62%,rgba(156,43,37,.14) 62%);font-weight:600}.editor-note{margin-top:30px}.editor-kicker{font-size:13px;color:#9c2b25;letter-spacing:2px;font-weight:600;margin-bottom:12px}' +
+    '' +
     '.sources{font-size:12px;color:#8a8075}.sources a{color:#b33028;text-decoration:none}' +
-    '.golden{margin-top:30px;padding:20px;background:#fff;border-radius:12px}.golden h2{font-size:17px;color:#7a1a16;margin:0 0 10px}.golden ol{padding-left:22px;margin:0;color:#4a423a}.golden li{margin:6px 0}.golden p{margin:0;font-size:16px;line-height:1.85;color:#4a423a;text-align:justify}' +
+    '' +
     '.back{display:inline-block;margin-top:30px;background:#b33028;color:#fff;text-decoration:none;padding:11px 24px;border-radius:999px;font-size:14px}' +
     'footer{text-align:center;color:#9a9085;font-size:12px;padding:24px 20px 40px}' +
-    '@media(max-width:480px){h1{font-size:23px}.news-item h2{font-size:17px}}' +
+    '@media(max-width:480px){h1{font-size:23px}.news-item h2{font-size:17px}.manifesto-quote{padding:14px 16px;font-size:15px}}' +
     '</style></head><body>' +
     '<header><div class="wrap"><a class="brand" href="' + esc(origin + '/') + '">枣 ZAOBAO DAILY · 每日枣报</a>' +
     '<h1>' + esc(title) + '</h1><div class="date">' + esc(date) + ' · 每天十条要闻，附枣评</div></div></header>' +
-    '<main class="wrap">' + (issue.lead ? '<p class="lead">' + esc(issue.lead) + '</p>' : '') + body +
+    '<main class="wrap">' + (issue.lead ? '<div class="manifesto-quote lead-block">' + esc(issue.lead) + '</div>' : '') + body +
     '<a class="back" href="' + esc(origin + '/#/' + date) + '">在枣报 site 查看互动版与留言 →</a></main>' +
     '<footer>每日枣报 · 独立 · 克制 · 有态度</footer></body></html>';
 }
