@@ -524,3 +524,20 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
   .sub-trigger { padding: 7px; }
   .sub-dialog { padding: 30px 22px 22px; }
 }
+
+/* 07-站点呈现 §7.3：篇首语/总编辑时间色块 + 重点标记 */
+.manifesto-quote {
+  margin: 26px 0;
+  padding: 18px 22px;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  font-size: 16px;
+  line-height: 1.85;
+  color: var(--ink);
+}
+.lead-block { margin: 28px 0 34px; }
+.hl {
+  background: linear-gradient(transparent 62%, rgba(156,43,37,.14) 62%);
+  font-weight: 600;
+}
