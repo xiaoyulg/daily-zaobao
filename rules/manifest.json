@@ -1,12 +1,12 @@
 {
   "schema": "zaobao-rules-manifest/1",
-  "version": "V4.2",
+  "version": "V4.3",
   "title": "《每日枣报》生产提示词 · V4.1「主编定本」",
-  "file": "zaobao-prompt-V4.2.md",
-  "bytes": 49144,
-  "sha256": "1a48b44f5f94e98e1b92c6cc2ad34178dad553c3f8e55f4f144a4ac334e43cec",
+  "file": "zaobao-prompt-V4.3.md",
+  "bytes": 51271,
+  "sha256": "2c85e91e23edd76890031e0bc125f21cc3ae8f063e376c6039db609313b64cc0",
   "effectiveFrom": "2026-11-25",
-  "updatedAt": "2026-12-05T18:20:53+08:00",
+  "updatedAt": "2026-12-14T19:44:01+08:00",
   "changelog": [
     "L0 读者的单一性：期号/账本/元话语不入正文",
     "L0 中文文法与造词：禁自造词，三问判定，一票否决",
@@ -19,11 +19,18 @@
     "期级关联次数上调：主题标签须为可反复使用的类别，每期至少 6 个覆盖 ≥4 期、至少 4 个覆盖 ≥8 期；新增标签须有后续 ≥4 期前景"
   ],
   "channels": {
-    "githubRaw": "https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/rules/zaobao-prompt-V4.2.md",
-    "site": "https://zaobao.sdgzu.edu.kg/rules/zaobao-prompt-V4.2.md",
+    "githubRaw": "https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/rules/zaobao-prompt-V4.3.md",
+    "site": "https://zaobao.sdgzu.edu.kg/rules/zaobao-prompt-V4.3.md",
     "api": "https://zaobao.sdgzu.edu.kg/api/rules/current"
   },
   "history": [
+    {
+      "version": "V4.3",
+      "file": "zaobao-prompt-V4.3.md",
+      "sha256": "2c85e91e23edd76890031e0bc125f21cc3ae8f063e376c6039db609313b64cc0",
+      "updatedAt": "2026-12-14T19:44:01+08:00",
+      "commit": "f1e9febf"
+    },
     {
       "version": "V4.2",
       "file": "zaobao-prompt-V4.2.md",
@@ -43,8 +50,8 @@
   "archive": {
     "index": "https://zaobao.sdgzu.edu.kg/rules/archive/index.json",
     "path": "rules/archive/",
-    "count": 6,
-    "latestSnapshot": "2026-12-05_1820_V4.2.md",
-    "archivedAt": "2026-12-05T18:20:53+08:00"
+    "count": 7,
+    "latestSnapshot": "2026-12-14_1944_V4.3.md",
+    "archivedAt": "2026-12-14T19:44:02+08:00"
   }
 }
