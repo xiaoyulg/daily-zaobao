@@ -166,6 +166,53 @@
     return out + esc(raw.slice(last));
   }
 
+  function hasSourceSpans(it) {
+    return !!(it && Array.isArray(it.sourceSpans) && it.sourceSpans.length);
+  }
+
+  // 事实段就地来源锚点：悬停/聚焦/点击展开该段来源卡，不在条目底部堆来源。
+  function sourceCardHTML(list, key) {
+    var valid = [];
+    (list || []).forEach(function (s) {
+      if (!s) return;
+      var name = esc(typeof s === 'string' ? s : (s.name || s.title || s.url || '来源'));
+      var url = (s && typeof s === 'object' && s.url) ? String(s.url) : null;
+      valid.push(url
+        ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + name + ' ↗</a>'
+        : '<span>' + name + '</span>');
+    });
+    if (!valid.length) return '';
+    return '<span class="src-inl" data-src="' + esc(key) + '">' +
+      '<span class="mk" tabindex="0" role="button" aria-label="该段信息源 · ' + valid.length + ' 家">源<sup>' + valid.length + '</sup></span>' +
+      '<span class="src-card"><span class="ch">该段信息源 · ' + valid.length + ' 家</span>' + valid.join('') + '</span></span>';
+  }
+
+  function renderFactsWithSources(facts, sources, spans, prefix) {
+    var raw = String(facts || '');
+    if (!raw) return '';
+    var list = Array.isArray(spans) ? spans : [];
+    if (!list.length) return linkifyFacts(raw, sources);
+    var out = '', pos = 0, k = 0;
+    list.forEach(function (sp) {
+      if (!sp || typeof sp.after !== 'string' || !sp.after) return;
+      var at = raw.indexOf(sp.after, pos);
+      if (at < 0) return;
+      var end = at + sp.after.length;
+      var picked = [];
+      (Array.isArray(sp.sourceIndexes) ? sp.sourceIndexes : []).forEach(function (ix) {
+        if (typeof ix === 'number' && ix % 1 === 0 && ix >= 0 && sources && sources[ix]) {
+          picked.push(sources[ix]);
+        }
+      });
+      var card = sourceCardHTML(picked, prefix + '-' + (k + 1));
+      out += linkifyFacts(raw.slice(pos, at), sources) + linkifyFacts(sp.after, sources);
+      if (card) out += card;
+      pos = end;
+      k += 1;
+    });
+    return out + linkifyFacts(raw.slice(pos), sources);
+  }
+
   function loadJSON(url) {
     return fetch(url, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
@@ -294,6 +341,7 @@
     var items = issue.items || [];
     items.forEach(function (it, n) {
       var isLast = (n === items.length - 1);
+      var withSpans = hasSourceSpans(it);
       html += '<section class="item' + (isLast ? ' item-light' : '') + '">';
       html += '<div class="item-head"><span class="item-no">' + pad(n + 1) + '</span>';
       html += '<h2 class="item-title">' + esc(it.title) + '</h2></div>';
@@ -305,7 +353,7 @@
         html += '</div>';
       }
       html += '<div class="item-body">';
-      if (it.facts) html += '<p class="facts">' + linkifyFacts(it.facts, it.sources) + '</p>';
+      if (it.facts) html += '<p class="facts">' + renderFactsWithSources(it.facts, it.sources, it.sourceSpans, 'n-' + (n + 1)) + '</p>';
       if (it.comment) {
         html += '<div class="comment"><span class="comment-label">' + (isLast ? '轻松收尾' : '枣 评 · 吐槽') + '</span>';
         html += '<div class="comment-text">' + markQuote(it.comment, it.quote) + '</div>';
@@ -314,7 +362,7 @@
       var itemShare = window.ZaoShare
         ? ZaoShare.miniBar({ kind: 'item', date: date, no: n + 1, title: it.title || '', quote: it.quote || '' })
         : '';
-      html += renderSources(it.sources, itemShare);
+      html += renderSources(withSpans ? [] : it.sources, itemShare);
       html += '</div></section>';
     });
 
@@ -323,15 +371,29 @@
       html += '<section class="education">';
       html += '<h2>' + esc(edu.title || '教育观察 · 中外要闻') + '</h2>';
       var eduItems = edu.items || [];
-      eduItems.forEach(function (it) {
+      eduItems.forEach(function (it, i) {
+        var withSpans = hasSourceSpans(it);
         html += '<div class="edu-item">';
         html += '<div class="edu-head"><span class="edu-region">' + esc(it.region || '资讯') + '</span>';
-        html += '<span class="edu-title">' + esc(it.headline || it.title || '') + '</span></div>';
-        if (it.facts) html += '<p class="edu-facts">' + linkifyFacts(it.facts, it.sources) + '</p>';
-        html += renderSources(it.sources);
+        html += '<span class="edu-title">' + esc(it.title || it.headline || '') + '</span></div>';
+        if (it.tags && it.tags.length) {
+          html += '<div class="item-meta">';
+          it.tags.forEach(function (t) {
+            html += '<a class="tag" href="#/tag/' + encodeURIComponent(t) + '" title="查看「' + esc(t) + '」跨期聚合">' + esc(t) + '</a>';
+          });
+          html += '</div>';
+        }
+        if (it.facts) html += '<p class="edu-facts">' + renderFactsWithSources(it.facts, it.sources, it.sourceSpans, 'e-' + (i + 1)) + '</p>';
+        if (it.comment) {
+          html += '<div class="comment"><span class="comment-label">枣 评</span>';
+          html += '<div class="comment-text">' + markQuote(it.comment, it.quote) + '</div>';
+          html += '</div>';
+        }
+        html += renderSources(withSpans ? [] : it.sources);
         html += '</div>';
       });
-      if (edu.analysis) {
+      var newEdu = eduItems.some(function (it) { return !!it.comment; });
+      if (edu.analysis && !newEdu) {
         html += '<div class="edu-analysis"><span class="comment-label">汇 总 点 评</span>';
         html += '<div class="comment-text">' + esc(edu.analysis) + '</div>';
         if (edu.quote) html += '<div class="quote">' + esc(edu.quote) + '</div>';
@@ -1153,6 +1215,36 @@
     if (!target) return;
     var section = document.getElementById('past-issues');
     if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  function closeInlineSources(except) {
+    var nodes = document.querySelectorAll('.src-inl.open');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i] !== except) nodes[i].classList.remove('open');
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    var mk = e.target && e.target.closest ? e.target.closest('.src-inl .mk') : null;
+    if (mk) {
+      var box = mk.parentNode;
+      var wasOpen = box.classList.contains('open');
+      closeInlineSources(box);
+      if (wasOpen) box.classList.remove('open'); else box.classList.add('open');
+      e.stopPropagation();
+      return;
+    }
+    if (e.target && e.target.closest && e.target.closest('.src-card')) return;
+    closeInlineSources(null);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeInlineSources(null); return; }
+    var mk = e.target && e.target.closest ? e.target.closest('.src-inl .mk') : null;
+    if (mk && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      mk.click();
+    }
   });
 
   document.addEventListener('submit', function (e) {
