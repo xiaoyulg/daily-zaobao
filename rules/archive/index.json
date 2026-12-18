@@ -1,17 +1,17 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-14T19:44:02+08:00",
-  "ruleVersion": "V4.3",
+  "archivedAt": "2026-12-18T20:06:28+08:00",
+  "ruleVersion": "V4.5",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 7,
+  "count": 8,
   "current": {
-    "version": "V4.3",
-    "snapshot": "2026-12-14_1944_V4.3.md",
-    "sha256": "2c85e91e23edd76890031e0bc125f21cc3ae8f063e376c6039db609313b64cc0",
-    "bytes": 51271,
-    "committedAt": "2026-12-14T19:44:01+08:00",
-    "commit": "f1e9febf"
+    "version": "V4.5",
+    "snapshot": "2026-12-18_2006_V4.5.md",
+    "sha256": "124815bf6e33cf26644c8a99a71bffd6c61729a4cbf71c59a3e52c4af20c4109",
+    "bytes": 59592,
+    "committedAt": "2026-12-18T20:06:28+08:00",
+    "commit": "711e307a"
   },
   "entries": [
     {
@@ -89,6 +89,17 @@
       "sha256": "2c85e91e23edd76890031e0bc125f21cc3ae8f063e376c6039db609313b64cc0",
       "title": "V4.3 规则更新",
       "summary": "新建规则 V4.3：V4.3 增量：L1-3.6新增同构议题合并+议题句检验，L2新增同期枣评落点去重，质检18升级双维度并入一票否决；唯一事实源改为本文件，废弃旧分层构建",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.5",
+      "snapshot": "2026-12-18_2006_V4.5.md",
+      "committedAt": "2026-12-18T20:06:28+08:00",
+      "commit": "711e307a",
+      "bytes": 59592,
+      "sha256": "124815bf6e33cf26644c8a99a71bffd6c61729a4cbf71c59a3e52c4af20c4109",
+      "title": "V4.5 规则更新",
+      "summary": "新建规则 V4.5：V4.5：汇聚成条、教育观察正文化、来源就地标注",
       "status": "current"
     }
   ]
