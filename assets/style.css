@@ -113,6 +113,27 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
 }
 .src-inline:hover { color: var(--accent); background: var(--accent-soft); }
 .src-inline::after { content: "↗"; font-size: .8em; color: var(--accent); margin-left: 1px; }
+/* 正文就地来源：事实段末尾「源ⁿ」锚点，悬停/聚焦/点击展开该段来源卡 */
+.src-inl { position: relative; display: inline; }
+.src-inl .mk {
+  color: var(--accent); border-bottom: 1px dashed var(--accent);
+  font: 600 .78em/1 -apple-system, "PingFang SC", sans-serif;
+  padding: 0 1px; cursor: pointer; vertical-align: .25em; white-space: nowrap;
+}
+.src-inl .mk sup { font-size: .8em; }
+.src-inl .mk:hover, .src-inl.open .mk { background: var(--accent-soft); }
+.src-card {
+  display: none; position: absolute; z-index: 30; top: 1.7em; right: 0;
+  width: 300px; max-width: 76vw; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 9px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 9px 12px;
+  font: 12px/1.7 -apple-system, "PingFang SC", sans-serif; color: var(--ink-soft);
+  text-align: left;
+}
+.src-inl:hover .src-card, .src-inl:focus-within .src-card, .src-inl.open .src-card { display: block; }
+.src-card .ch { display: block; font-weight: 600; color: var(--accent); margin-bottom: 5px; letter-spacing: .02em; }
+.src-card a, .src-card span { display: block; color: var(--accent); text-decoration: none; padding: 2px 0; border-bottom: 0; }
+.src-card a:hover { text-decoration: underline; }
 .comment {
   margin-top: 14px;
   padding: 16px 18px;
@@ -523,6 +544,7 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
   .sub-trigger span { display: none; }
   .sub-trigger { padding: 7px; }
   .sub-dialog { padding: 30px 22px 22px; }
+  .src-card { position: fixed; left: 12px !important; right: 12px !important; top: auto !important; bottom: 12px; width: auto; max-width: none; }
 }
 
 /* 07-站点呈现 §7.3：篇首语/总编辑时间色块 + 重点标记 */
