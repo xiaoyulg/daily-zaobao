@@ -208,6 +208,7 @@ function articleHTML(issue, date, origin) {
     '<meta name="twitter:image" content="' + esc(image) + '">' +
     '<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">' +
     '<link rel="icon" type="image/svg+xml" href="/assets/zao.svg">' +
+    '<script src="/assets/readtrack.js" defer></script>' +
     '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>' +
     '<style>' +
     '*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#faf7f2;color:#2a2520;line-height:1.8}' +
@@ -228,7 +229,7 @@ function articleHTML(issue, date, origin) {
     '</style></head><body>' +
     '<header><div class="wrap"><a class="brand" href="' + esc(origin + '/') + '">枣 ZAOBAO DAILY · 每日枣报</a>' +
     '<h1>' + esc(title) + '</h1><div class="date">' + esc(date) + ' · 每天十条要闻，附枣评</div></div></header>' +
-    '<main class="wrap">' + (issue.lead ? '<div class="manifesto-quote lead-block">' + esc(issue.lead) + '</div>' : '') + body +
+    '<main class="wrap" data-read-date="' + esc(date) + '">' + (issue.lead ? '<div class="manifesto-quote lead-block">' + esc(issue.lead) + '</div>' : '') + body +
     '<a class="back" href="' + esc(origin + '/#/' + date) + '">在枣报 site 查看互动版与留言 →</a></main>' +
     '<footer>每日枣报 · 独立 · 克制 · 有态度</footer></body></html>';
 }
@@ -337,6 +338,43 @@ async function handleViews(req, env, url) {
     await kv.put('viewcount:' + date, String(count));
   }
   return json({ count: count }, 200, setCookie ? { 'Set-Cookie': setCookie } : {});
+}
+
+// ===== 阅读行为埋点：可见停留时长 + 读到底完成量（按 rid+期号去重，可续报取更大值）=====
+async function handleRead(req, env, url) {
+  var kv = env.ZAOBAO_KV;
+  if (!kv) return json({ ok: false, degraded: true });
+  var body = await req.json().catch(function () { return {}; });
+  if (!body || typeof body !== 'object') return json({ error: 'bad body' }, 400);
+  var date = String(body.date || '').slice(0, 32);
+  if (date !== 'manifesto' && !validDate(date)) return json({ error: 'bad date' }, 400);
+  var rid = String(body.rid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  if (!rid) return json({ error: 'no rid' }, 400);
+  var sec = Math.max(0, Math.min(3600, parseInt(body.seconds, 10) || 0));
+  var done = body.complete === true || body.complete === 'true' ? 1 : 0;
+
+  var key = 'read:' + date + ':' + rid;
+  var raw = await kv.get(key);
+  var prev = { s: 0, d: 0 };
+  try { var pv = JSON.parse(raw); if (pv && typeof pv === 'object') prev = { s: parseInt(pv.s, 10) || 0, d: pv.d ? 1 : 0 }; } catch (e) {}
+
+  // 同一 rid 续报取更大的秒数、完成标记只增不减；聚合按增量累加，避免重复上报灌水
+  var maxSec = Math.max(prev.s, sec);
+  var newDone = (prev.d || done) ? 1 : 0;
+  if (maxSec > prev.s) {
+    var cur = parseInt(await kv.get('readsec:' + date) || '0', 10) || 0;
+    await kv.put('readsec:' + date, String(cur + (maxSec - prev.s)));
+  }
+  if (newDone && !prev.d) {
+    var cd = parseInt(await kv.get('readdone:' + date) || '0', 10) || 0;
+    await kv.put('readdone:' + date, String(cd + 1));
+  }
+  if (!raw) {
+    var cc = parseInt(await kv.get('readcnt:' + date) || '0', 10) || 0;
+    await kv.put('readcnt:' + date, String(cc + 1));
+  }
+  await kv.put(key, JSON.stringify({ s: maxSec, d: newDone }), { expirationTtl: 15552000 });
+  return json({ ok: true });
 }
 
 // 红心点赞：每人每期一次，KV 计数 + cookie 去重，可切换（再点取消）
@@ -724,7 +762,20 @@ async function handleAdmin(req, env, url) {
       } catch (e) {}
     }
     subscribers.sort(function (a, b) { return (b.ts || '').localeCompare(a.ts || ''); });
-    return json({ views: views, likes: likes, comments: comments, subscribers: subscribers });
+
+    var readKeys = await listPrefix(kv, 'readcnt:');
+    var reads = [];
+    for (var r = 0; r < readKeys.length; r++) {
+      var rd = readKeys[r].slice(8);
+      reads.push({
+        date: rd,
+        cnt: parseInt(await kv.get(readKeys[r]) || '0', 10) || 0,
+        done: parseInt(await kv.get('readdone:' + rd) || '0', 10) || 0,
+        sec: parseInt(await kv.get('readsec:' + rd) || '0', 10) || 0
+      });
+    }
+    reads.sort(function (a, b) { return b.date.localeCompare(a.date); });
+    return json({ views: views, likes: likes, comments: comments, subscribers: subscribers, reads: reads });
   }
 
   if (path === '/api/admin/delete' && req.method === 'POST') {
@@ -804,6 +855,11 @@ export default {
 
     if (path === '/api/views' && request.method === 'GET') {
       return handleViews(request, env, url).catch(function (e) {
+        return json({ error: String(e && e.message || e) }, 500);
+      });
+    }
+    if (path === '/api/read' && request.method === 'POST') {
+      return handleRead(request, env, url).catch(function (e) {
         return json({ error: String(e && e.message || e) }, 500);
       });
     }

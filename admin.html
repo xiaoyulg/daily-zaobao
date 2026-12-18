@@ -82,6 +82,7 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
       <div class="stat"><b id="statViews">—</b><span>累计浏览量</span></div>
       <div class="stat"><b id="statLikes">—</b><span>累计喜欢</span></div>
       <div class="stat"><b id="statComments">—</b><span>留言总数</span></div>
+      <div class="stat"><b id="statFinish">—</b><span>平均读完率</span></div>
     </div>
     <div class="card">
       <h2>各期浏览量与喜欢</h2>
@@ -172,24 +173,39 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
   });
 
   function render(data) {
-    var views = data.views || [], comments = data.comments || [], likes = data.likes || [];
+    var views = data.views || [], comments = data.comments || [], likes = data.likes || [], reads = data.reads || [];
     var totalViews = views.reduce(function (a, v) { return a + (v.count || 0); }, 0);
     var totalLikes = likes.reduce(function (a, v) { return a + (v.count || 0); }, 0);
     var totalComments = comments.reduce(function (a, c) { return a + (c.list ? c.list.length : 0); }, 0);
     var likeByDate = {};
     likes.forEach(function (v) { likeByDate[v.date] = v.count || 0; });
+    var readByDate = {};
+    reads.forEach(function (r) { readByDate[r.date] = r; });
+    var sumCnt = reads.reduce(function (a, r) { return a + (r.cnt || 0); }, 0);
+    var sumDone = reads.reduce(function (a, r) { return a + (r.done || 0); }, 0);
+    function fmtDur(sec) {
+      sec = Math.round(sec || 0);
+      if (sec < 60) return sec + ' 秒';
+      var m = Math.floor(sec / 60), s = sec % 60;
+      if (m < 60) return m + ' 分 ' + s + ' 秒';
+      return Math.floor(m / 60) + ' 时 ' + (m % 60) + ' 分';
+    }
     document.getElementById('statIssues').textContent = views.length;
     document.getElementById('statViews').textContent = totalViews;
     document.getElementById('statLikes').textContent = totalLikes;
     document.getElementById('statComments').textContent = totalComments;
+    document.getElementById('statFinish').textContent = sumCnt ? Math.round(sumDone / sumCnt * 100) + '%' : '—';
 
     var vb = document.getElementById('viewsBox');
     if (!views.length) { vb.innerHTML = '<div class="empty">暂无浏览记录</div>'; }
     else {
-      var h = '<table><thead><tr><th>日期</th><th>浏览量</th><th>喜欢</th></tr></thead><tbody>';
+      var h = '<table><thead><tr><th>日期</th><th>浏览量</th><th>读完</th><th>人均时长</th><th>喜欢</th></tr></thead><tbody>';
       views.forEach(function (v) {
+        var rd = readByDate[v.date] || { cnt: 0, done: 0, sec: 0 };
+        var avg = rd.cnt ? fmtDur(rd.sec / rd.cnt) : '—';
+        var finish = rd.cnt ? (Math.round(rd.done / rd.cnt * 100) + '%') : '—';
         h += '<tr><td class="cmt-date">' + esc(v.date) + '</td><td>' + esc(v.count) +
-          '</td><td>' + esc(likeByDate[v.date] || 0) + '</td></tr>';
+          '</td><td>' + finish + '</td><td>' + avg + '</td><td>' + esc(likeByDate[v.date] || 0) + '</td></tr>';
       });
       h += '</tbody></table>';
       vb.innerHTML = h;

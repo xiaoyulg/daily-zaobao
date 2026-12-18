@@ -266,7 +266,7 @@
     var older = i >= 0 ? dates[i + 1] : null;
     var mainTitle = issue.subtitle || issue.title || ('每日枣报 · ' + date);
 
-    var html = '<article class="issue">';
+    var html = '<article class="issue" data-read-date="' + esc(date) + '">';
     html += '<div class="issue-head">';
     html += '<div class="issue-kicker">每 日 枣 报</div>';
     html += '<h1 class="issue-title">' + esc(mainTitle) + '</h1>';
