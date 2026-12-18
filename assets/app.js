@@ -278,7 +278,7 @@
     html += '<div class="issue-nav">';
     if (newer) html += '<a href="#/' + newer + '">← 更新一期</a>';
     html += '<button type="button" class="nav-jump" data-jump="past">往期 ↓</button>';
-    html += '<a href="index.html#/tags">标签网</a>';
+    html += '<a href="/#/tags">标签网</a>';
     html += '<a href="#/archive">全部归档</a>';
     if (older) html += '<a href="#/' + older + '">更早一期 →</a>';
     html += '</div>';
@@ -359,7 +359,7 @@
     html += '<h2>往期</h2>';
     html += '<ul class="past-list">';
     // 创刊词固定在第一行
-    html += '<li class="manifesto-entry"><a href="manifesto.html">';
+    html += '<li class="manifesto-entry"><a href="/manifesto">';
     html += '<span class="a-title">重逢二十年前的那份美好</span>';
     html += '<span class="a-date">创刊词</span>';
     html += '</a></li>';
@@ -1034,7 +1034,7 @@
     list.forEach(function (r) { dates[r.date] = 1; });
     var html = '<div class="archive-head"><h1>标签 · ' + esc(tag) + '</h1><p>' + list.length +
       ' 条新闻 · 横跨 ' + Object.keys(dates).length + ' 期</p></div>';
-    html += '<p class="tag-back"><a href="index.html#/tags">← 返回标签网</a></p>';
+    html += '<p class="tag-back"><a href="/#/tags">← 返回标签网</a></p>';
     if (!list.length) return html + '<div class="empty">这个标签下暂时没有新闻。</div>';
     list.forEach(function (r) {
       html += '<section class="tag-result">';

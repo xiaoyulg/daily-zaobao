@@ -261,7 +261,7 @@ async function handleSitemap(env, url) {
   issues.forEach(function (x) {
     if (validDate(x.date)) urls.push({ loc: origin + '/p/' + x.date, pri: '0.9' });
   });
-  urls.push({ loc: origin + '/manifesto.html', pri: '0.5' });
+  urls.push({ loc: origin + '/manifesto', pri: '0.5' });
   var xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
   urls.forEach(function (u) {
