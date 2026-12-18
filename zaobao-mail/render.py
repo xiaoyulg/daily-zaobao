@@ -19,7 +19,6 @@ def mark_quote(text, quote):
     return ce
 
 
-
 def editor_note(d):
     """结尾总评正文：优先 editorNote；旧期次没有该字段时，把金句并成一段，不再编号。"""
     note = str(d.get("editorNote") or "").strip()
@@ -27,6 +26,134 @@ def editor_note(d):
         return note
     qs = [str(q).strip() for q in (d.get("goldenQuotes") or []) if str(q).strip()]
     return "".join(q if q[-1] in "。！？…" else q + "。" for q in qs)
+
+
+def has_spans(item):
+    spans = item.get("sourceSpans") if isinstance(item, dict) else None
+    return isinstance(spans, list) and bool(spans)
+
+
+def picked_sources(item, span):
+    """按 sourceIndexes 取该事实段的来源，跳过越界与空条目。"""
+    sources = item.get("sources") or []
+    out = []
+    for ix in (span.get("sourceIndexes") or []):
+        if isinstance(ix, int) and not isinstance(ix, bool) and 0 <= ix < len(sources):
+            s = sources[ix]
+            if s:
+                out.append(s)
+    return out
+
+
+def source_name(s):
+    if isinstance(s, dict):
+        return str(s.get("name") or s.get("title") or s.get("url") or "").strip()
+    return str(s).strip()
+
+
+def source_url(s):
+    if isinstance(s, dict):
+        return str(s.get("url") or "").strip()
+    return ""
+
+
+def inline_source_html(item, span, seq):
+    srcs = picked_sources(item, span)
+    if not srcs:
+        return ''
+    names = [source_name(s) for s in srcs if source_name(s)]
+    if not names:
+        return ''
+    title = '该段信息源 · ' + str(len(names)) + ' 家：' + '、'.join(names)
+    label = '源<sup>' + str(len(names)) + '</sup>'
+    style = ('color:#9c2b25;border-bottom:1px dashed #9c2b25;'
+             'font-size:12px;text-decoration:none;padding:0 1px;')
+    for s in srcs:
+        url = source_url(s)
+        if url:
+            return ('<a href="' + e(url) + '" title="' + e(title) +
+                    '" style="' + style + '">' + label + '</a>')
+    return '<span title="' + e(title) + '" style="' + style + '">' + label + '</span>'
+
+
+def render_facts_html(item):
+    """有 sourceSpans 时，在事实段末尾插入就地来源锚点；旧期次原样输出。"""
+    raw = str(item.get("facts") or "")
+    if not raw:
+        return ''
+    spans = item.get("sourceSpans") or []
+    if not isinstance(spans, list) or not spans:
+        return e(raw)
+    out = []
+    pos = 0
+    seq = 0
+    for span in spans:
+        if not isinstance(span, dict):
+            continue
+        after = str(span.get("after") or "")
+        if not after:
+            continue
+        at = raw.find(after, pos)
+        if at < 0:
+            continue
+        end = at + len(after)
+        out.append(e(raw[pos:end]))
+        seq += 1
+        anchor = inline_source_html(item, span, seq)
+        if anchor:
+            out.append(anchor)
+        pos = end
+    out.append(e(raw[pos:]))
+    return "".join(out)
+
+
+def inline_source_text(item, span):
+    srcs = picked_sources(item, span)
+    names = [source_name(s) for s in srcs if source_name(s)]
+    return '〔源：' + '、'.join(names) + '〕' if names else ''
+
+
+def render_facts_text(item):
+    raw = str(item.get("facts") or "")
+    if not raw:
+        return ''
+    spans = item.get("sourceSpans") or []
+    if not isinstance(spans, list) or not spans:
+        return raw
+    out = []
+    pos = 0
+    for span in spans:
+        if not isinstance(span, dict):
+            continue
+        after = str(span.get("after") or "")
+        if not after:
+            continue
+        at = raw.find(after, pos)
+        if at < 0:
+            continue
+        end = at + len(after)
+        out.append(raw[pos:end])
+        out.append(inline_source_text(item, span))
+        pos = end
+    out.append(raw[pos:])
+    return "".join(out)
+
+
+def source_line_html(item):
+    """新期次已有就地来源，不再在条目底部堆来源；旧期次保留原行。"""
+    if has_spans(item):
+        return ''
+    srcs = " · ".join(e(source_name(s)) for s in (item.get("sources") or []) if source_name(s))
+    if not srcs:
+        return ''
+    return '<div style="font-size:12px;color:#9a8b7b;line-height:1.7;">来源：' + srcs + '</div>'
+
+
+def source_line_text(item):
+    if has_spans(item):
+        return ''
+    srcs = ' · '.join(source_name(s) for s in (item.get("sources") or []) if source_name(s))
+    return '来源：' + srcs if srcs else ''
 
 
 def build_html(d):
@@ -46,38 +173,53 @@ def build_html(d):
 
     edu = d.get("education")
     if edu:
+        edu_items = edu.get("items", []) or []
+        edu_new = any(isinstance(it, dict) and it.get("comment") for it in edu_items)
         a('<div style="border-top:1px solid #e6dccd;padding-top:20px;margin-bottom:26px;">')
         a('<div style="font-size:12px;font-weight:bold;letter-spacing:3px;color:#9c2b25;margin-bottom:14px;">教 育 观 察</div>')
         if edu.get("title"):
             a('<div style="font-size:18px;font-weight:bold;line-height:1.5;margin-bottom:14px;">' + e(edu["title"]) + '</div>')
-        for item in edu.get("items", []):
+        for item in edu_items:
+            if not isinstance(item, dict):
+                continue
             a('<div style="margin-bottom:14px;padding-left:12px;border-left:2px solid #d9b48f;">')
-            a('<div style="font-size:14px;font-weight:bold;line-height:1.6;">[' + e(item.get("region", "")) + '] ' + e(item.get("headline", "")) + '</div>')
-            a('<div style="font-size:14px;line-height:1.85;margin-top:6px;color:#4a4038;">' + e(item.get("facts", "")) + '</div>')
-            srcs = " · ".join(e(s.get("name", "")) for s in item.get("sources", []) if s.get("name"))
-            if srcs:
-                a('<div style="font-size:12px;color:#9a8b7b;margin-top:5px;">来源：' + srcs + '</div>')
+            head = str(item.get("title") or "").strip()
+            if head:
+                a('<div style="font-size:14px;font-weight:bold;line-height:1.6;">' + e(head) + '</div>')
+            else:
+                a('<div style="font-size:14px;font-weight:bold;line-height:1.6;">[' + e(item.get("region", "")) + '] ' + e(item.get("headline", "")) + '</div>')
+            if item.get("facts"):
+                a('<div style="font-size:14px;line-height:1.85;margin-top:6px;color:#4a4038;">' + render_facts_html(item) + '</div>')
+            if item.get("comment"):
+                a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;background:#f9ece9;'
+                  'padding:10px 12px;border-radius:4px;"><span style="color:#9c2b25;font-weight:bold;">枣评｜</span>'
+                  + mark_quote(item["comment"], item.get("quote", "")) + '</p>')
+            src_line = source_line_html(item)
+            if src_line:
+                a(src_line)
             a('</div>')
-        if edu.get("analysis"):
+        if edu.get("analysis") and not edu_new:
             a('<p style="font-size:15px;line-height:1.9;margin:16px 0 8px;"><span style="color:#9c2b25;font-weight:bold;">教育观察 · </span>' + e(edu["analysis"]) + '</p>')
-        if edu.get("quote"):
+        if edu.get("quote") and not edu_new:
             a('<div style="font-size:15px;line-height:1.8;color:#9c2b25;font-weight:bold;margin:8px 0 0;">「' + e(edu["quote"]) + '」</div>')
         a('</div>')
 
     a('<div style="border-top:1px solid #e6dccd;padding-top:20px;">')
     a('<div style="font-size:12px;font-weight:bold;letter-spacing:3px;color:#9c2b25;margin-bottom:18px;">今 日 十 条</div>')
     for i, item in enumerate(d.get("items", []), 1):
+        if not isinstance(item, dict):
+            continue
         a('<div style="margin-bottom:26px;">')
         a('<div style="font-size:18px;font-weight:bold;line-height:1.55;color:#2a2520;border-left:4px solid #9c2b25;padding-left:12px;">' + str(i) + '. ' + e(item.get("title", "")) + '</div>')
         if item.get("facts"):
-            a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;color:#4a4038;"><span style="color:#9c2b25;font-weight:bold;">事实｜</span>' + e(item["facts"]) + '</p>')
+            a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;color:#4a4038;"><span style="color:#9c2b25;font-weight:bold;">事实｜</span>' + render_facts_html(item) + '</p>')
         if item.get("comment"):
             a('<p style="font-size:14px;line-height:1.9;margin:10px 0 8px;background:#f9ece9;'
               'padding:10px 12px;border-radius:4px;"><span style="color:#9c2b25;font-weight:bold;">枣评｜</span>'
               + mark_quote(item["comment"], item.get("quote", "")) + '</p>')
-        srcs = " · ".join(e(s.get("name", "")) for s in item.get("sources", []) if s.get("name"))
-        if srcs:
-            a('<div style="font-size:12px;color:#9a8b7b;line-height:1.7;">来源：' + srcs + '</div>')
+        src_line = source_line_html(item)
+        if src_line:
+            a(src_line)
         a('</div>')
     a('</div>')
 
@@ -113,28 +255,46 @@ def build_text(d):
 
     edu = d.get("education")
     if edu:
+        edu_items = edu.get("items", []) or []
+        edu_new = any(isinstance(it, dict) and it.get("comment") for it in edu_items)
         lines.append("【教育观察】")
         if edu.get("title"):
             lines.append(str(edu["title"]))
-        for item in edu.get("items", []):
-            lines.append("[" + str(item.get("region", "")) + "] " + str(item.get("headline", "")))
+        for item in edu_items:
+            if not isinstance(item, dict):
+                continue
+            head = str(item.get("title") or "").strip()
+            if head:
+                lines.append(head)
+            else:
+                lines.append("[" + str(item.get("region", "")) + "] " + str(item.get("headline", "")))
             if item.get("facts"):
-                lines.append("  " + str(item["facts"]))
-        if edu.get("analysis"):
+                lines.append("  " + render_facts_text(item))
+            if item.get("comment"):
+                lines.append("枣评｜" + str(item["comment"]))
+            src_line = source_line_text(item)
+            if src_line:
+                lines.append("  " + src_line)
+        if edu.get("analysis") and not edu_new:
             lines.append("")
             lines.append(str(edu["analysis"]))
-        if edu.get("quote"):
+        if edu.get("quote") and not edu_new:
             lines.append("「" + str(edu["quote"]) + "」")
         lines.append("")
 
     lines.append("【今日十条】")
     for i, item in enumerate(d.get("items", []), 1):
+        if not isinstance(item, dict):
+            continue
         lines.append("")
         lines.append(str(i) + ". " + str(item.get("title", "")))
         if item.get("facts"):
-            lines.append("事实｜" + str(item["facts"]))
+            lines.append("事实｜" + render_facts_text(item))
         if item.get("comment"):
             lines.append("枣评｜" + str(item["comment"]))
+        src_line = source_line_text(item)
+        if src_line:
+            lines.append(src_line)
 
     note = editor_note(d)
     if note:
