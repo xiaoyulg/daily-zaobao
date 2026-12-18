@@ -145,6 +145,50 @@ function markQuote(text, q) {
   return t.slice(0, i) + '<span class="hl">' + qe + '</span>' + t.slice(i + qe.length);
 }
 
+function hasSourceSpans(it) {
+  return !!(it && Array.isArray(it.sourceSpans) && it.sourceSpans.length);
+}
+
+function inlineSourceHTML(it, span) {
+  var sources = (it && it.sources) || [];
+  var picked = [];
+  (Array.isArray(span.sourceIndexes) ? span.sourceIndexes : []).forEach(function (ix) {
+    if (typeof ix === 'number' && ix % 1 === 0 && ix >= 0 && sources[ix]) picked.push(sources[ix]);
+  });
+  var names = picked.map(function (s) {
+    return (s && typeof s === 'object') ? (s.name || s.title || s.url || '来源') : String(s || '来源');
+  }).filter(Boolean);
+  if (!names.length) return '';
+  var label = '源<sup>' + names.length + '</sup>';
+  var title = '该段信息源 · ' + names.length + ' 家：' + names.join('、');
+  for (var i = 0; i < picked.length; i++) {
+    var url = (picked[i] && typeof picked[i] === 'object') ? picked[i].url : null;
+    if (url) {
+      return '<a class="src-inl" href="' + esc(url) + '" title="' + esc(title) + '" rel="noopener noreferrer">' + label + '</a>';
+    }
+  }
+  return '<span class="src-inl" title="' + esc(title) + '">' + label + '</span>';
+}
+
+function renderFactsHTML(it, prefix) {
+  var raw = String((it && it.facts) || '');
+  if (!raw) return '';
+  var spans = (it && Array.isArray(it.sourceSpans)) ? it.sourceSpans : [];
+  if (!spans.length) return esc(raw);
+  var out = '', pos = 0, seq = 0;
+  spans.forEach(function (sp) {
+    if (!sp || typeof sp.after !== 'string' || !sp.after) return;
+    var at = raw.indexOf(sp.after, pos);
+    if (at < 0) return;
+    var end = at + sp.after.length;
+    out += esc(raw.slice(pos, end));
+    seq += 1;
+    out += inlineSourceHTML(it, sp);
+    pos = end;
+  });
+  return out + esc(raw.slice(pos));
+}
+
 function articleHTML(issue, date, origin) {
   var title = issue.subtitle || issue.title || ('每日枣报 · ' + date);
   var fullTitle = title + ' · 每日枣报';
@@ -154,11 +198,34 @@ function articleHTML(issue, date, origin) {
 
   var items = issue.items || [];
   var body = '';
+  var edu = issue.education;
+  if (edu && edu.items && edu.items.length) {
+    body += '<section class="education"><h2>' + esc(edu.title || '教育观察 · 中外要闻') + '</h2>';
+    var eduNew = false;
+    edu.items.forEach(function (it) {
+      if (it && it.comment) eduNew = true;
+    });
+    edu.items.forEach(function (it, i) {
+      if (!it) return;
+      body += '<article class="news-item"><h2>' + esc(it.title || it.headline || '') + '</h2>';
+      if (it.facts) body += '<p class="facts">' + renderFactsHTML(it, 'e-' + (i + 1)) + '</p>';
+      if (it.comment) body += '<div class="comment"><span class="comment-label">枣 评</span>' + markQuote(it.comment, it.quote) + '</div>';
+      if (!hasSourceSpans(it) && it.sources && it.sources.length) {
+        body += '<p class="sources">来源：' + it.sources.map(srcLink).join(' · ') + '</p>';
+      }
+      body += '</article>';
+    });
+    if (edu.analysis && !eduNew) {
+      body += '<div class="comment"><span class="comment-label">汇 总 点 评</span>' + esc(edu.analysis) + '</div>';
+      if (edu.quote) body += '<blockquote>' + esc(edu.quote) + '</blockquote>';
+    }
+    body += '</section>';
+  }
   items.forEach(function (it, i) {
     body += '<article class="news-item"><h2>' + pad2(i + 1) + ' ' + esc(it.title || '') + '</h2>';
-    if (it.facts) body += '<p class="facts">' + esc(it.facts) + '</p>';
+    if (it.facts) body += '<p class="facts">' + renderFactsHTML(it, 'n-' + (i + 1)) + '</p>';
     if (it.comment) body += '<div class="comment"><span class="comment-label">' + (i === items.length - 1 ? '轻松收尾' : '枣 评 · 吐槽') + '</span>' + markQuote(it.comment, it.quote) + '</div>';
-    if (it.sources && it.sources.length) {
+    if (!hasSourceSpans(it) && it.sources && it.sources.length) {
       body += '<p class="sources">来源：' + it.sources.map(srcLink).join(' · ') + '</p>';
     }
     body += '</article>';
@@ -222,6 +289,8 @@ function articleHTML(issue, date, origin) {
     '.facts{font-size:15px;color:#3a342d;margin:0 0 10px}.comment{font-size:15px;color:#4a423a;margin:0 0 10px;padding:14px 16px;background:#fff;border:1px solid #e6e2d9;border-radius:10px;line-height:2.05}.comment-label{display:inline-block;font-size:12px;font-weight:600;color:#9c2b25;letter-spacing:1px;margin-bottom:6px}.manifesto-quote{margin:26px 0;padding:18px 22px;background:#f7ece9;border-left:3px solid #9c2b25;border-radius:0 8px 8px 0;font-size:16px;line-height:1.85;color:#1c1a17}.hl{background:linear-gradient(transparent 62%,rgba(156,43,37,.14) 62%);font-weight:600}.editor-note{margin-top:30px}.editor-kicker{font-size:13px;color:#9c2b25;letter-spacing:2px;font-weight:600;margin-bottom:12px}' +
     '' +
     '.sources{font-size:12px;color:#8a8075}.sources a{color:#b33028;text-decoration:none}' +
+    '.src-inl{color:#b33028;border-bottom:1px dashed #b33028;font-size:12px;text-decoration:none;padding:0 1px}' +
+    '.education{margin:26px 0;padding:20px;background:#fff;border-radius:12px}.education h2{font-size:18px;color:#7a1a16;margin:0 0 12px}' +
     '' +
     '.back{display:inline-block;margin-top:30px;background:#b33028;color:#fff;text-decoration:none;padding:11px 24px;border-radius:999px;font-size:14px}' +
     'footer{text-align:center;color:#9a9085;font-size:12px;padding:24px 20px 40px}' +
