@@ -316,6 +316,9 @@ def main():
     print("订阅者 %d 人：%s" % (len(subs), ", ".join(s["email"] for s in subs)))
 
     if a.check:
+        if not subs:
+            print("无订阅者，跳收发件人验证状态检查")
+            return
         cur, err = destinations()
         if cur is None:
             print("读取收件人验证状态失败：", err)
