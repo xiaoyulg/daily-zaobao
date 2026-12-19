@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""每日枣报 V4.5 生成结果校验闸门（纯标准库，无第三方依赖）。
+"""每日枣报生成结果校验闸门（V4.5/V4.6 机械可判定项，纯标准库，无第三方依赖）。
 
 用法：
   python3 cloud-gen/validate.py posts/2026-12-19.json
@@ -85,6 +85,7 @@ def check(path):
     closes = 0
     foreign = 0
     outlets = set()
+    url_owner = {}  # V4.6：同一 URL 不得跨条复用为不同事实的来源
     for i, it in enumerate(items):
         if not isinstance(it, dict):
             errs.append("items[%d] 非对象" % i)
@@ -159,6 +160,13 @@ def check(path):
                 nm = src.get("name", "")
                 if nm:
                     outlets.add(nm)
+                u = (src.get("url") or "").strip()
+                if u:
+                    prev = url_owner.get(u)
+                    if prev is not None and prev != tag:
+                        errs.append("%s 来源 URL 跨条复用（%s）：%s" % (tag, prev, u))
+                    else:
+                        url_owner[u] = tag
                 # 国际条目须有境外原文来源之一
                 if "国际" in tags and re.search(r"路透|Reuters|AP|美联|FT|BBC|NYT|华尔街|日经|日本时报|CNA|联合早报|经济学人|彭博|Bloomberg", nm, re.I):
                     foreign_check = True
