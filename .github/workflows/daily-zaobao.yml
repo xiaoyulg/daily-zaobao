@@ -62,6 +62,17 @@ jobs:
           fi
           python3 -m json.tool "$F" > /dev/null
           python3 cloud-gen/validate.py "$F"
+          echo "===== 生成结果摘要（供人工抽检） ====="
+          python3 - "$F" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          print("期号:", d.get("issueNo"), "| subtitle:", d.get("subtitle"))
+          for i, it in enumerate(d.get("items", []), 1):
+              src = ",".join(s.get("name", "") if isinstance(s, dict) else str(s)
+                             for s in it.get("sources", []))
+              print("%2d. %s [%s]" % (i, it.get("title", ""), src))
+          print("editorNote:", d.get("editorNote", "")[:80])
+          PY
 
       - name: 提交并发布
         if: ${{ !inputs.dry_run }}
