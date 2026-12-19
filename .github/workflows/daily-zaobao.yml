@@ -3,7 +3,7 @@ name: 每日枣报 · 云端生成发布
 # 每天北京时间 12:00（UTC 04:00）自动生成当日《每日枣报》并发布到仓库 main，
 # Cloudflare Workers Builds 检测到 push 后自动部署到站点。
 # 本机休眠不影响本工作流——全程在 GitHub Actions 云端运行。
-# 生成模型走 GitHub Copilot CLI + 内置 GITHUB_TOKEN，消耗仓库所有者的 Copilot credits。
+# 生成模型走 GitHub Copilot CLI + 内置 GITHUB_TOKEN，消耗仓库所有者的 GitHub AI Credits（Copilot credits）。
 
 on:
   schedule:
@@ -16,6 +16,10 @@ on:
     inputs:
       dry_run:
         description: '只生成+校验，不提交发布（用于验证）'
+        type: boolean
+        default: false
+      push_probe:
+        description: '只做云端 git push + 站点部署自检（提交 cloud-gen/push-probe.txt，不生成/不发信）'
         type: boolean
         default: false
 
@@ -44,13 +48,41 @@ jobs:
           D=$(TZ=Asia/Shanghai date +%F)
           echo "date=$D" >> "$GITHUB_OUTPUT"
           SKIP=false
-          if [ "${{ inputs.dry_run }}" != "true" ] && [ -f "posts/$D.json" ]; then
+          if [ "${{ inputs.push_probe }}" = "true" ]; then
+            SKIP=true
+            echo "::notice::push_probe 模式：仅执行云端推送自检，跳过生成/发布/发信"
+          elif [ "${{ inputs.dry_run }}" != "true" ] && [ -f "posts/$D.json" ]; then
             if python3 -m json.tool "posts/$D.json" >/dev/null 2>&1 && python3 cloud-gen/validate.py "posts/$D.json" >/dev/null 2>&1; then
               SKIP=true
             fi
           fi
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
-          if [ "$SKIP" = "true" ]; then echo "::notice::当日 $D 已发布且校验通过，跳过本次运行（幂等）"; fi
+          if [ "$SKIP" = "true" ] && [ "${{ inputs.push_probe }}" != "true" ]; then echo "::notice::当日 $D 已发布且校验通过，跳过本次运行（幂等）"; fi
+
+      - name: 云端推送自检（仅 push_probe）
+        if: ${{ inputs.push_probe == true }}
+        run: |
+          set -e
+          T=$(TZ=Asia/Shanghai date '+%F %T')
+          printf 'cloud push probe ok: %s CST | run %s\n' "$T" "${{ github.run_id }}" > cloud-gen/push-probe.txt
+          git config user.name "zaobao-cloud-bot"
+          git config user.email "zaobao-cloud-bot@users.noreply.github.com"
+          git add cloud-gen/push-probe.txt
+          git commit -m "chore: 云端推送自检（run ${{ github.run_id }}）"
+          git push origin HEAD:main
+          echo "已从 Actions 推送到 main，等待 Cloudflare Workers Builds 部署..."
+          sleep 15
+          for i in $(seq 1 12); do
+            body=$(curl -4 -sS --max-time 15 "https://zaobao.sdgzu.edu.kg/cloud-gen/push-probe.txt?cb=$RANDOM" || true)
+            echo "第 $i 次探测：$body"
+            if printf '%s' "$body" | grep -q "run ${{ github.run_id }}"; then
+              echo "::notice::push_probe 成功：云端提交已推送并部署上线"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::push_probe：GitHub 推送成功，但站点在 120 秒内未读到新文件"
+          exit 1
 
       - name: 安装 Copilot CLI
         if: ${{ steps.precheck.outputs.skip != 'true' }}
@@ -62,14 +94,33 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euo pipefail
+          D=$(TZ=Asia/Shanghai date +%F)
+          BEFORE=""
+          if [ -f "posts/$D.json" ]; then BEFORE=$(sha256sum "posts/$D.json" | awk '{print $1}'); fi
+          set +e
           copilot -p "$(cat cloud-gen/GENERATE.md)" -s --no-ask-user \
             --allow-tool='shell(*), write' \
-            > cloud-gen/run-summary.txt 2>&1 || true
-          echo "===== copilot 输出摘要 ====="
+            > cloud-gen/run-summary.txt 2>&1
+          RC=$?
+          set -e
+          echo "===== copilot 退出码 $RC；输出摘要 ====="
           tail -40 cloud-gen/run-summary.txt || true
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::Copilot CLI 执行失败（退出码 $RC），不继续校验/发布"
+            exit 1
+          fi
+          if [ ! -f "posts/$D.json" ]; then
+            echo "::error::Copilot 未生成 posts/$D.json"
+            exit 1
+          fi
+          AFTER=$(sha256sum "posts/$D.json" | awk '{print $1}')
+          if [ "$AFTER" = "$BEFORE" ]; then
+            echo "::error::posts/$D.json 与运行前完全一致，判定本次未生成新稿"
+            exit 1
+          fi
 
-      - name: 校验生成结果（V4.5 闸门）
+      - name: 校验生成结果（现行规则闸门）
         id: validate
         if: ${{ steps.precheck.outputs.skip != 'true' }}
         run: |
@@ -84,7 +135,7 @@ jobs:
           fi
           python3 -m json.tool "$F" > /dev/null
           python3 cloud-gen/validate.py "$F"
-          echo "===== 生成结果摘要（供人工抽检） ====="
+          echo "===== 生成结果摘要（供人工抽检）====="
           python3 - "$F" <<'PY'
           import json, sys
           d = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -114,6 +165,7 @@ jobs:
       - name: 验证线上可读
         if: ${{ !inputs.dry_run && steps.precheck.outputs.skip != 'true' }}
         run: |
+          set -e
           D="${{ steps.validate.outputs.date }}"
           sleep 20
           for i in $(seq 1 10); do
