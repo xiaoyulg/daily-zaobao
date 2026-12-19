@@ -1,0 +1,93 @@
+name: 每日枣报 · 云端生成发布
+
+# 每天北京时间 12:00（UTC 04:00）自动生成当日《每日枣报》并发布到仓库 main，
+# Cloudflare Workers Builds 检测到 push 后自动部署到站点。
+# 本机休眠不影响本工作流——全程在 GitHub Actions 云端运行。
+# 生成模型走 GitHub Copilot CLI + 内置 GITHUB_TOKEN，消耗仓库所有者的 Copilot credits。
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只生成+校验，不提交发布（用于验证）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  copilot-requests: write
+
+concurrency:
+  group: daily-zaobao-gen
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 3
+
+      - name: 安装 Copilot CLI
+        run: npm install -g @github/copilot
+
+      - name: 生成当日日报
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          copilot -p "$(cat cloud-gen/GENERATE.md)" -s --no-ask-user \
+            --allow-tool='shell(*), write' \
+            > cloud-gen/run-summary.txt 2>&1 || true
+          echo "===== copilot 输出摘要 ====="
+          tail -40 cloud-gen/run-summary.txt || true
+
+      - name: 校验生成结果（V4.5 闸门）
+        id: validate
+        run: |
+          set -e
+          D=$(TZ=Asia/Shanghai date +%F)
+          echo "date=$D" >> "$GITHUB_OUTPUT"
+          F="posts/$D.json"
+          if [ ! -f "$F" ]; then
+            echo "::error::当日 JSON 未生成：$F"
+            echo "Copilot 输出："; tail -60 cloud-gen/run-summary.txt || true
+            exit 1
+          fi
+          python3 -m json.tool "$F" > /dev/null
+          python3 cloud-gen/validate.py "$F"
+
+      - name: 提交并发布
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -e
+          D="${{ steps.validate.outputs.date }}"
+          git config user.name "zaobao-cloud-bot"
+          git config user.email "zaobao-cloud-bot@users.noreply.github.com"
+          git add "posts/$D.json" posts/index.json
+          if git diff --cached --quiet; then
+            echo "无内容变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "Add 每日枣报 $D（云端生成）"
+          git push origin HEAD:main
+
+      - name: 验证线上可读
+        if: ${{ !inputs.dry_run }}
+        run: |
+          D="${{ steps.validate.outputs.date }}"
+          sleep 20
+          for i in $(seq 1 10); do
+            code=$(curl -4 -sS -o /dev/null -w '%{http_code}' \
+              "https://zaobao.sdgzu.edu.kg/posts/$D.json?cb=$RANDOM" || true)
+            echo "第 $i 次探测 HTTP=$code"
+            if [ "$code" = "200" ]; then echo "线上已可读"; exit 0; fi
+            sleep 15
+          done
+          echo "::warning::站点未在预期时间内读到新期次，但仓库已提交成功"
