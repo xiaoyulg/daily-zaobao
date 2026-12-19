@@ -102,3 +102,11 @@ jobs:
             sleep 15
           done
           echo "::warning::站点未在预期时间内读到新期次，但仓库已提交成功"
+
+      - name: 邮件投递（仅 verified 收件人）
+        if: ${{ !inputs.dry_run }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZAOBAO_SUB_KEY: ${{ secrets.ZAOBAO_SUB_KEY }}
+        run: |
+          python3 cloud-gen/send_mail.py "${{ steps.validate.outputs.date }}"
