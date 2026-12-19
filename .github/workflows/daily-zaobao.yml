@@ -7,7 +7,11 @@ name: 每日枣报 · 云端生成发布
 
 on:
   schedule:
+    # 主触发：北京时间 12:00（UTC 04:00）
     - cron: '0 4 * * *'
+    # 补发窗口：北京时间 13:40（UTC 05:40）。GitHub 整点高峰可能延迟/跳过定时，
+    # 配合「幂等预检」保证主触发失败或被跳过时仍能补齐；已发布则自动跳过，不重复生成。
+    - cron: '40 5 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,10 +37,27 @@ jobs:
         with:
           fetch-depth: 3
 
+      - name: 幂等预检（当日已发布则跳过，防补发窗口重复生成）
+        id: precheck
+        run: |
+          set -e
+          D=$(TZ=Asia/Shanghai date +%F)
+          echo "date=$D" >> "$GITHUB_OUTPUT"
+          SKIP=false
+          if [ "${{ inputs.dry_run }}" != "true" ] && [ -f "posts/$D.json" ]; then
+            if python3 -m json.tool "posts/$D.json" >/dev/null 2>&1 && python3 cloud-gen/validate.py "posts/$D.json" >/dev/null 2>&1; then
+              SKIP=true
+            fi
+          fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+          if [ "$SKIP" = "true" ]; then echo "::notice::当日 $D 已发布且校验通过，跳过本次运行（幂等）"; fi
+
       - name: 安装 Copilot CLI
+        if: ${{ steps.precheck.outputs.skip != 'true' }}
         run: npm install -g @github/copilot
 
       - name: 生成当日日报
+        if: ${{ steps.precheck.outputs.skip != 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
@@ -50,6 +71,7 @@ jobs:
 
       - name: 校验生成结果（V4.5 闸门）
         id: validate
+        if: ${{ steps.precheck.outputs.skip != 'true' }}
         run: |
           set -e
           D=$(TZ=Asia/Shanghai date +%F)
@@ -75,7 +97,7 @@ jobs:
           PY
 
       - name: 提交并发布
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.precheck.outputs.skip != 'true' }}
         run: |
           set -e
           D="${{ steps.validate.outputs.date }}"
@@ -90,7 +112,7 @@ jobs:
           git push origin HEAD:main
 
       - name: 验证线上可读
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.precheck.outputs.skip != 'true' }}
         run: |
           D="${{ steps.validate.outputs.date }}"
           sleep 20
@@ -104,7 +126,7 @@ jobs:
           echo "::warning::站点未在预期时间内读到新期次，但仓库已提交成功"
 
       - name: 邮件投递（仅 verified 收件人）
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.precheck.outputs.skip != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZAOBAO_SUB_KEY: ${{ secrets.ZAOBAO_SUB_KEY }}
