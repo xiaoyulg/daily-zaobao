@@ -169,12 +169,21 @@ def api(method, path, payload=None, auth=True, timeout=45):
             return ex.code, {"success": False, "errors": [{"message": str(ex)}]}
 
 
-def get_json(url, headers=None, timeout=30):
+def get_json(url, headers=None, timeout=30, retries=3):
+    """带重试的 JSON 读取：Cloudflare/raw 偶发 SSL EOF 或超时，重试即可恢复。"""
     h = {"User-Agent": "zaobao-deliver/1.0"}
     h.update(headers or {})
-    req = urllib.request.Request(url, headers=h)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    last = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=h)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode())
+        except Exception as ex:
+            last = ex
+            if attempt < retries - 1:
+                time.sleep(2 * (attempt + 1))
+    raise last
 
 
 # ---------- 业务 ----------
