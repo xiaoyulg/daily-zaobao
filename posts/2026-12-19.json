@@ -288,25 +288,36 @@
       "quote": "国产化率从数字变成整机，靠的是把每个小零件都啃下来。",
       "sources": [
         {
-          "name": "经济日报（澎湃转载）",
-          "url": "https://www.thepaper.cn/newsDetail_forward_34737249"
+          "name": "中国新闻网（记者孙自法）",
+          "url": "https://www.chinanews.com/gn/2026/12-18/10751125.shtml"
         },
         {
-          "name": "腾讯新闻",
-          "url": "https://news.qq.com/rain/a/20261219A0507N00"
+          "name": "央视网（原创）",
+          "url": "https://news.cctv.cn/2026/12/19/ARTIXF8vZ7tstKh6yGnxxX0M261219.shtml"
+        },
+        {
+          "name": "中国新闻网（记者马帅莎）",
+          "url": "https://www.chinanews.com.cn/gn/2026/12-19/10751478.shtml"
         }
       ],
       "sourceSpans": [
         {
           "after": "该硬岩掘进机关键零部件实现100%国产化。",
           "sourceIndexes": [
-            0
+            0,
+            1
+          ]
+        },
+        {
+          "after": "主轴承长期是掘进机的核心部件之一，此次配套实现国产化。",
+          "sourceIndexes": [
+            1
           ]
         },
         {
           "after": "同日，我国在太原卫星发射中心成功发射遥感五十号05星，主要用于国土普查、农作物估产和防灾减灾。",
           "sourceIndexes": [
-            1
+            2
           ]
         }
       ]
