@@ -28,8 +28,8 @@
 
 - 第 028 期（2026-12-19，「安全，开始明码标价了」）已发布上线。
 - 首次云端定时 cron 真实触发：**12-20 12:00（北京）待观察**；12-19 曾用 workflow_dispatch 做幂等触发验证（全绿，跳过步骤）。
-- **⚠️ 12-19 18:20 workflow_dispatch（dry_run=true）实测结果：失败，bloquent 在云端生成通道。** 运行 50475487422：安装 Copilot CLI ✅ → 生成步骤报 `Error: Access denied by policy settings`（Copilot CLI 无权限，`GET /copilot/billing` 返回 404，疑似账号无 Copilot 订阅/未开 CLI 政策）→ 校验步骤因未产出新 JSON 失败。此前几次"成功"运行都只是幂等跳过（步骤 4–9 skipped），**云端 Copilot CLI 生成从未真正成功过**。结论：若不在 12-20 12:00 前解决模型通道，明天两次定时都会在生成步骤失败、不出报、不发信。
-- **⚠️ 现有 028 期 JSON 过不了 validate.py（2 项 URL 跨条复用，V4.6 规则）：** items[3]（证监会）与 items[5]（美联储）共用 163.com 华尔街见闻链接；items[4]（中央农村工作会议）与 items[7]（智神星一号）共用 yssw.cctv.cn 央视网链接。属与第 9 条同类的来源错配，待核实修正（未擅改已发布期）。也正因此，今天任何非 dry_run 触发的预检也会判定 028 不通过而不跳过。
+- **⚠️ 12-19 18:20 workflow_dispatch（dry_run=true）实测结果：失败，阻塞在云端生成通道。** 运行 50475487422：安装 Copilot CLI ✅ → 生成步骤报 `Error: Access denied by policy settings`（Copilot CLI 无权限，`GET /copilot/billing` 返回 404，疑似账号无 Copilot 订阅/未开 CLI 政策）→ 校验步骤因未产出新 JSON 失败。此前几次"成功"运行都只是幂等跳过（步骤 4–9 skipped），**云端 Copilot CLI 生成从未真正成功过**。结论：若不在 12-20 12:00 前解决模型通道，明天两次定时都会在生成步骤失败、不出报、不发信。
+- **⚠️ 现有 028 期 JSON 过不了 validate.py（2 项 URL 跨条复用，V4.6 规则）：** items[3]（证监会）与 items[5]（美联储）共用 163.com 华尔街见闻链接；items[4]（中央农村工作会议）与 items[7]（智神星一号）共用 ysxw.cctv.cn 央视网链接。属与第 9 条同类的来源错配，待核实修正（未擅改已发布期）。也正因此，今天任何非 dry_run 触发的预检也会判定 028 不通过而不跳过。
 - 订阅者：1 人 `huzhou571@outlook.com`（verified，12-19 17:49 重新订阅）；第 028 期已于 12-19 18:03 投递（queued）。
 - 已知未闭环/限制：
   1. 12-20 12:00 首次真实 cron 未实测；**且 12-19 18:20 实测云端 Copilot CLI 生成被政策拒绝（Access denied by policy settings），在此之前明天定时必然失败，需先解决模型通道（开通 Copilot CLI 权限或改用 API Key 驱动的生成脚本）**；
