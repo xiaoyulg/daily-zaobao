@@ -49,3 +49,11 @@
 - 本机任务保持 PAUSED，不要恢复；需要立即补发当天，用 GitHub Actions `workflow_dispatch`。
 - 规则修改走 GitHub `rules/`（见 `rules/README.md`），不要改本机缓存副本。
 - 本文件可在浏览器或 GitHub API 读取：`https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/STATUS.md`（raw 地址在本机常超时，优先用 API）。
+
+## 18:25 更新（云端推送自检通过 + 工作流加固 + 规则文档）
+
+- **云端推送/部署链路已实测通过**：`workflow_dispatch push_probe=true`（run 50475569991）→ Actions 机器人 `zaobao-cloud-bot` 提交 `cloud-gen/push-probe.txt`（commit `becadfe0a8`）并 `git push origin HEAD:main` 成功 → Cloudflare Workers Builds 自动部署 → 站点 `https://zaobao.sdgzu.edu.kg/cloud-gen/push-probe.txt` 已读到本次 run 的内容。证明：GITHUB_TOKEN 能写 main，Actions 推送能触发站点部署；邮件链路已由 18:03 实投验证。**唯一未打通的仍是 Copilot CLI 生成通道（Access denied by policy settings）。**
+- **工作流加固（commit `a71ab45093`）**：生成步骤不再 `|| true` 吞错——Copilot 非 0 退出即失败；`posts/<D>.json` 不存在、或与运行前 SHA 完全相同（未生成新稿）也失败；新增 `workflow_dispatch` 输入 `push_probe`；校验步改名「现行规则闸门」。目的：避免把「旧稿还在」误判为生成成功。
+- **规则维护文档对齐**：`rules/README.md` 改为版本无关（按 `rules/manifest.json` 取现行文件，当前 V4.6），修掉过时的 V4.1 引用；根目录新增 `AGENTS.md`（任何 AI 对话/客户端先读 STATUS.md 与 manifest）。
+- **跨端统一提示词（可直接粘贴到任意对话/客户端）**：`开始前先读 GitHub 仓库 xiaoyulg/daily-zaobao 的 STATUS.md，以及 rules/manifest.json 指向的现行规则全文（或 GET https://zaobao.sdgzu.edu.kg/api/rules/current）；状态与规则一律以 GitHub 为准。`
+- **Copilot credits 说明**：GitHub Copilot CLI 按 token 用量扣 GitHub AI credits（1 credit = $0.01）；本仓库为个人仓库，用 `GITHUB_TOKEN` 跑 CLI 记在仓库所有者 xiaoyulg 的 Copilot 席位/计划上。具体剩余额度需登录 github.com/settings/copilot（或带 Plan read 权限的细粒度令牌调 `/users/xiaoyulg/settings/billing/ai_credit/usage`）查看。
