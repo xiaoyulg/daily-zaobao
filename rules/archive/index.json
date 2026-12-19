@@ -1,17 +1,17 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-18T20:06:28+08:00",
-  "ruleVersion": "V4.5",
+  "archivedAt": "2026-12-19T17:25:21+08:00",
+  "ruleVersion": "V4.6",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 8,
+  "count": 9,
   "current": {
-    "version": "V4.5",
-    "snapshot": "2026-12-18_2006_V4.5.md",
-    "sha256": "124815bf6e33cf26644c8a99a71bffd6c61729a4cbf71c59a3e52c4af20c4109",
-    "bytes": 59592,
-    "committedAt": "2026-12-18T20:06:28+08:00",
-    "commit": "711e307a"
+    "version": "V4.6",
+    "snapshot": "2026-12-19_1725_V4.6.md",
+    "sha256": "e48e42108df62abb36dc7e1347feecb625946d9e9c8d45727a174effd6c25b39",
+    "bytes": 61253,
+    "committedAt": "2026-12-19T17:25:21+08:00",
+    "commit": "b9ef5492"
   },
   "entries": [
     {
@@ -100,6 +100,17 @@
       "sha256": "124815bf6e33cf26644c8a99a71bffd6c61729a4cbf71c59a3e52c4af20c4109",
       "title": "V4.5 规则更新",
       "summary": "新建规则 V4.5：V4.5：汇聚成条、教育观察正文化、来源就地标注",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.6",
+      "snapshot": "2026-12-19_1725_V4.6.md",
+      "committedAt": "2026-12-19T17:25:21+08:00",
+      "commit": "b9ef5492",
+      "bytes": 61253,
+      "sha256": "e48e42108df62abb36dc7e1347feecb625946d9e9c8d45727a174effd6c25b39",
+      "title": "V4.6 规则更新",
+      "summary": "rules(V4.6): 新增来源事实对应硬规则；修正 028 期第 9 条信息源",
       "status": "current"
     }
   ]
