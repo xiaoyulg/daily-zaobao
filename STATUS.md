@@ -1,54 +1,48 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-20 14:15（北京时间）
+> 最近更新：2026-12-20 15:15（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
-## 一句话结论
+## 一句话结论（当前有效）
 
-网站生成、发布、邮件投递已**全部迁到 GitHub Actions 云端**，本机开关机不影响出报。**本机两个 WorkBuddy 定时任务已停用（PAUSED），属预期，不要恢复。**
+**每日出报已改为「WorkBuddy 云端任务生成+发布 → GitHub push 触发邮件投递」；本机 `cloud:15846495` 已恢复 ACTIVE（云端沙箱执行，不依赖本机开关机），本机 `c906bb32` 保持 PAUSED（勿恢复）。**
 
-## 云端链路（唯一自动路径）
+## 当前链路（2026-12-20 14:15 起，当前唯一自动路径）
 
-- 工作流：`.github/workflows/daily-zaobao.yml`
-  - 主触发：每日 **12:00**（北京，UTC 04:00，`0 4 * * *`）
-  - 补发窗口：每日 **13:40**（北京，UTC 05:40，`40 5 * * *`）
-  - 手动触发：`workflow_dispatch`（`dry_run=true` 只生成校验，不提交发布）
-  - 步骤：幂等预检（当日 `posts/<D>.json` 存在且通过 `cloud-gen/validate.py` → 全部跳过，防重复生成/推送/发信）→ 安装 Copilot CLI → 生成 → 校验 → commit/push main（触发 Cloudflare Workers Builds 部署站点）→ 探测线上 → `cloud-gen/send_mail.py` 投递 verified 订阅者。
-- 鉴权（GitHub Secrets）：`ZAOBAO_SUB_KEY`、`CLOUDFLARE_API_TOKEN`（权限：Email Sending:Edit + Email Routing Addresses:Read）。
-- 规则：`rules/manifest.json` 指向现行规则文件（当前 V4.6，2026-12-19 第 029 期起生效）；`cloud-gen/GENERATE.md` 按 manifest 读，不写死版本。
-- 邮件：Cloudflare Email Service，发件人 `每日枣报 <daily@zaobao.sdgzu.edu.kg>`；**只投 verified 收件人**；unverified 视同未订阅（不发验证信、不重试、不单独处理 `limogang@outlook.com`）。
+1. **生成+发布**：WorkBuddy 云端定时任务 `cloud:15846495`（ACTIVE，每日 12:00 北京，云端沙箱执行）读 `/api/rules/current`（现行 V4.6）→ 检索核实写 10 条 → 运行 `cloud-gen/validate.py` 硬门 → 用 GitHub Git Data API **单次原子提交** `posts/<D>.json` + `posts/index.json` → 验证 raw 与站点 200；Cloudflare Workers Builds 随 push 自动部署。
+2. **邮件**：`.github/workflows/mail-on-push.yml`，push main 且 `posts/*.json` 变化触发：识别 diff 中**新增**的 `posts/YYYY-MM-DD.json` → `validate.py` → 等站点新期次 200（最多 180s）→ `cloud-gen/send_mail.py` 只投 verified 订阅者。支持 `workflow_dispatch`（`date` / `dry_run`）手动补投。
+3. **已下线**：GitHub Actions `daily-zaobao.yml`（Copilot CLI 生成）与 `schedule-canary.yml` 已删除。原因：GitHub `schedule` 事件在本仓库 0 次到达（平台侧，探针也 0 次）；Copilot CLI 虽已于 12-20 13:37 开通 Free 并 dry_run 跑通（run 50588309672），但额度有限（Included credits 22% used，一次生成约 15–22%/月），仅作备选。
+4. **本机**：`~/.config/zaobao/mail.env` 已配 `ZAOBAO_SUB_KEY` + `CLOUDFLARE_API_TOKEN`（600，不入库），本机 `zaobao-mail/deliver.py` 可手动补投；**本机任务 `c906bb32` 保持 PAUSED，不要恢复**（群发由 push 工作流承担，避免重复发信）。`cloud:15846495` 的旧「已停用勿恢复」说明作废，以本条为准。
 
-## 本机状态（停用，勿恢复）
+## 当前状态（截至 2026-12-20 15:10 北京）
 
-- WorkBuddy 定时任务 `cloud:15846495`（每日枣报·生成发布）与 `c906bb32-3952-43f4-87b1-f89a74ecf915`（每日枣报·订阅投递）：**均 PAUSED**，prompt 已改为停用说明。若恢复会与云端双跑（12:00 覆盖/重复提交、12:40 重复发信），因此保持暂停。
-- 本机 `~/.config/zaobao/mail.env`：已配置 `ZAOBAO_SUB_KEY` + `CLOUDFLARE_API_TOKEN`（令牌名 `zaobao-mail-local`，600 权限，不入库）。本机 `zaobao-mail/deliver.py` 可直接运行 `--check` / `--date <D>`（实测正常）。
-- 本机 wrangler OAuth 凭据已于 2026-12-11 失效，不再使用；脚本优先用 API Token。
+- 今日第 029 期（2026-12-20《规则落地之后，责任才找得到人》）已 13:17 手工按 V4.6 上线，`validate.py` 通过；`posts/index.json` 29 条。
+- 今日邮件已投递：`send_mail.py 2026-12-20` → verified `huzhou571@outlook.com` queued（message_id `<opFeWbAR8dgPoWVyX8JysysyOeWJgagWtVK1@zaobao.sdgzu.edu.kg>`）。
+- 订阅者：1 人 `huzhou571@outlook.com`（verified）。unverified 一律视同未订阅，不补发验证信、不推送、不重试。
+- 规则现行 V4.6（61,253 字节，sha256 `e48e4210…`），三通道一致（manifest / 站点 / API）。
+- **下一次真实验证点：2026-12-21 12:00** 云端任务 `cloud:15846495` 正式运行；成功后 push 应自动触发 `mail-on-push.yml` 发信。
+- 历史详情见文末各日期更新（按时间追加，旧段落中「Actions 生成」「cloud:15846495 已停用」等表述已被 14:15 及之后更新取代）。
 
-## 当前状态（截至 2026-12-19 18:05 北京）
+## 遗留隐患与判定（2026-12-20 15:10 复核）
 
-- 第 028 期（2026-12-19，「安全，开始明码标价了」）已发布上线。
-- 首次云端定时 cron 真实触发：**12-20 12:00（北京）待观察**；12-19 曾用 workflow_dispatch 做幂等触发验证（全绿，跳过步骤）。
-- **⚠️ 12-19 18:20 workflow_dispatch（dry_run=true）实测结果：失败，阻塞在云端生成通道。** 运行 50475487422：安装 Copilot CLI ✅ → 生成步骤报 `Error: Access denied by policy settings`（Copilot CLI 无权限，`GET /copilot/billing` 返回 404，疑似账号无 Copilot 订阅/未开 CLI 政策）→ 校验步骤因未产出新 JSON 失败。此前几次"成功"运行都只是幂等跳过（步骤 4–9 skipped），**云端 Copilot CLI 生成从未真正成功过**。结论：若不在 12-20 12:00 前解决模型通道，明天两次定时都会在生成步骤失败、不出报、不发信。
-- **⚠️ 现有 028 期 JSON 过不了 validate.py（2 项 URL 跨条复用，V4.6 规则）：** items[3]（证监会）与 items[5]（美联储）共用 163.com 华尔街见闻链接；items[4]（中央农村工作会议）与 items[7]（智神星一号）共用 ysxw.cctv.cn 央视网链接。属与第 9 条同类的来源错配，待核实修正（未擅改已发布期）。也正因此，今天任何非 dry_run 触发的预检也会判定 028 不通过而不跳过。
-- 订阅者：1 人 `huzhou571@outlook.com`（verified，12-19 17:49 重新订阅）；第 028 期已于 12-19 18:03 投递（queued）。
-- 已知未闭环/限制：
-  1. 12-20 12:00 首次真实 cron 未实测；**且 12-19 18:20 实测云端 Copilot CLI 生成被政策拒绝（Access denied by policy settings），在此之前明天定时必然失败，需先解决模型通道（开通 Copilot CLI 权限或改用 API Key 驱动的生成脚本）**；
-  2. Copilot CLI credits 可持续性未知（免费额度有限）；
-  3. 12:00 与 13:40 双失败时无告警、无二次兜底；
-  4. unverified 收件人不会自动重发验证信（需本人点验证链接或 CF 面板手动重发）。
-
-## 如何查看最新运行结果
-
-- Actions 运行记录：https://github.com/xiaoyulg/daily-zaobao/actions/workflows/daily-zaobao.yml
-- 最新期次：`posts/index.json` 首条；站点 https://zaobao.sdgzu.edu.kg
-- 云端投递结果：看对应 Actions 运行的「邮件投递」步骤日志；本机 `zaobao-mail/logs/deliver-<D>.json` 仅在本机脚本执行时生成。
+1. **无失败告警（P1）**：云端任务若 12:00 失败或 push 后邮件步骤失败，无主动通知，只能事后看 WorkBuddy 定时任务记录 / Actions。待决定是否加告警。
+2. **第 028 期过不了新版 validate（P2，不阻塞）**：`validate.py posts/2026-12-19.json` 报 2 项 URL 跨条复用（items[5]↔items[3] 共用 163 华尔街见闻聚合页；items[7]↔items[4] 共用 cctv 壳链接），另有 items[3]↔education[0] 共用腾讯早报聚合页（脚本只列前 2 项）。V4.6 声明 028 及以前不回溯；029 起校验通过。结论：**不改已发布稿**；如需重投 028 直接 `send_mail.py`，无需重过 validate。
+3. **规则归档已补齐（本次）**：V4.4 原样补入 `rules/archive/2026-12-18_1910_V4.4.md`（53,840 字节，sha `7b4e7222…`，commit 7004833e），`archive/index.json` 10 条；`rules/ARCHIVE.md` 重写为版本无关（原仍写「现行 V4.1」）。
+4. **资料库旧文档待清（P2）**：旧 V4.5 全文（nodeId `xjtshkWL1JUZqzPGBAolpT`）与旧索引（`0nZh3a1taijDs6yMUlk64H`）仍在，可能误导旧客户端；新 V4.6 全文 `znB5pB7sW4i1Cv1IQjTBpz`、索引 `Y9apHm0vmPQ8krUGceRVIO`。
+5. **Copilot credits 可持续性**：Free 额度不足以支撑每日；若改用 Actions+Copilot 生成，需 Pro（$10/月）或改自备 API Key 脚本。
+6. **云端任务 prompt 内嵌经典 PAT**：2027-02 到期时需换新令牌并更新 prompt 中 `GH_TOKEN_B64`。
+7. **本机草稿勿当线上稿**：`/tmp/zaobao/work/2026-12-19.json` 为未发布的自拟 028 草稿，与线上 028《安全，开始明码标价了》不同。
 
 ## 给各对话 / 客户端的约定
 
-- 回答「自动任务是否正常 / 是否暂停 / 是否受本机影响 / 明天还出不出」之前，先读本文件 + Actions 最近一次运行；不要只看本机任务列表是 PAUSED 就判断"明天不会出报"。
-- 本机任务保持 PAUSED，不要恢复；需要立即补发当天，用 GitHub Actions `workflow_dispatch`。
-- 规则修改走 GitHub `rules/`（见 `rules/README.md`），不要改本机缓存副本。
+- 回答「自动任务是否正常 / 是否暂停 / 明天还出不出」之前，先读本文件 + GitHub 最新提交/posts 索引；不要只看本机任务列表就下结论。
+- 本机 `c906bb32` 保持 PAUSED，不要恢复；`cloud:15846495` 为 ACTIVE（云端任务，日常无需本机操作）。
+- 规则以 `rules/manifest.json` 指向的现行文件为准（当前 V4.6）；改规则走 GitHub `rules/`（见 `rules/README.md`），不要改本机缓存副本。
 - 本文件可在浏览器或 GitHub API 读取：`https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/STATUS.md`（raw 地址在本机常超时，优先用 API）。
+
+---
+
+## 历史更新记录（按时间追加，仅供追溯）
 
 ## 18:25 更新（云端推送自检通过 + 工作流加固 + 规则文档）
 

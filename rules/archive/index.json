@@ -1,10 +1,10 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-19T17:25:21+08:00",
+  "archivedAt": "2026-12-20T15:12:45+08:00",
   "ruleVersion": "V4.6",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 9,
+  "count": 10,
   "current": {
     "version": "V4.6",
     "snapshot": "2026-12-19_1725_V4.6.md",
@@ -65,7 +65,7 @@
       "commit": "69184e63",
       "bytes": 46190,
       "sha256": "3b844e41a8a4b8280c1803465fec84cb8461e70c21f6a46abeca7a1f1f7fd3f6",
-      "title": "复用期数门槛（当前生效）",
+      "title": "复用期数门槛",
       "summary": "再增「复用期数门槛」：主题标签 ≥6 个覆盖 ≥4 期、≥4 个覆盖 ≥8 期；新增标签须有后续 ≥4 期前景。2026-12-04 归档时内容未再变。",
       "status": "superseded"
     },
@@ -92,6 +92,17 @@
       "status": "superseded"
     },
     {
+      "version": "V4.4",
+      "snapshot": "2026-12-18_1910_V4.4.md",
+      "committedAt": "2026-12-18T19:10:00+08:00",
+      "commit": "7004833e",
+      "bytes": 53840,
+      "sha256": "7b4e7222b47c410092ba75cf5bfdffde6fcdbd7bf879fe302ff15d7208ad1102",
+      "title": "V4.4 规则更新",
+      "summary": "2026-12-20 补档：枣评单条 ≤260 字硬上限、删减法反向闸门、跨期措辞去重、质检第 23 项一票否决（第 028 期起生效）",
+      "status": "superseded"
+    },
+    {
       "version": "V4.5",
       "snapshot": "2026-12-18_2006_V4.5.md",
       "committedAt": "2026-12-18T20:06:28+08:00",
@@ -111,7 +122,7 @@
       "sha256": "e48e42108df62abb36dc7e1347feecb625946d9e9c8d45727a174effd6c25b39",
       "title": "V4.6 规则更新",
       "summary": "rules(V4.6): 新增来源事实对应硬规则；修正 028 期第 9 条信息源",
-      "status": "current"
+      "status": "superseded"
     }
   ]
 }
