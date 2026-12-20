@@ -887,39 +887,50 @@ function postLooksComplete(obj, date) {
   return Array.isArray(items) && items.length === 10;
 }
 
-async function inspectDailyPost(date) {
+async function inspectDailyPost(env, date) {
   var cb = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-  var note = '';
+  var notes = [];
+  function tryParse(text) { try { return JSON.parse(text); } catch (e) { return null; } }
+
+  // 1) 本地静态资源（同一部署，不经外网，最可靠）
   try {
-    var r1 = await fetch('https://zaobao.sdgzu.edu.kg/posts/' + date + '.json?cb=' + cb);
-    note = 'site HTTP ' + r1.status;
-    if (r1.ok) {
-      var j1 = null;
-      try { j1 = JSON.parse(await r1.text()); } catch (e) { j1 = null; }
-      if (postLooksComplete(j1, date)) {
-        return { ok: true, detail: '站点 posts/' + date + '.json 已上线（10 条）', source: 'site' };
+    if (env.ASSETS) {
+      var ra = await env.ASSETS.fetch(new Request('https://zaobao.sdgzu.edu.kg/posts/' + date + '.json?cb=' + cb));
+      notes.push('assets HTTP ' + ra.status);
+      if (ra.ok) {
+        var ja = tryParse(await ra.text());
+        if (postLooksComplete(ja, date)) {
+          return { ok: true, detail: '静态资源 posts/' + date + '.json 已上线（10 条）', source: 'assets' };
+        }
       }
-      note += '（内容不完整或非 JSON）';
+    } else {
+      notes.push('assets 未绑定');
     }
   } catch (e) {
-    note = 'site ERR ' + String(e && e.message || e);
+    notes.push('assets ERR ' + String(e && e.message || e));
   }
-  try {
-    var r2 = await fetch('https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/posts/' + date + '.json?ref=main&cb=' + cb, {
-      headers: { 'Accept': 'application/vnd.github.raw+json', 'User-Agent': 'zaobao-deadman' }
-    });
-    note += '；github HTTP ' + r2.status;
-    if (r2.ok) {
-      var j2 = null;
-      try { j2 = JSON.parse(await r2.text()); } catch (e) { j2 = null; }
-      if (postLooksComplete(j2, date)) {
-        return { ok: true, detail: 'GitHub posts/' + date + '.json 已提交（10 条）', source: 'github' };
+
+  // 2) 公网兜底：jsDelivr → raw.githubusercontent → 站点（Worker 回源同区域名可能 522）
+  var urls = [
+    'https://cdn.jsdelivr.net/gh/xiaoyulg/daily-zaobao@main/posts/' + date + '.json?cb=' + cb,
+    'https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/posts/' + date + '.json?cb=' + cb
+  ];
+  for (var i = 0; i < urls.length; i++) {
+    var tag = i === 0 ? 'jsdelivr' : 'raw';
+    try {
+      var rr = await fetch(urls[i], { headers: { 'Cache-Control': 'no-cache' } });
+      notes.push(tag + ' HTTP ' + rr.status);
+      if (rr.ok) {
+        var jr = tryParse(await rr.text());
+        if (postLooksComplete(jr, date)) {
+          return { ok: true, detail: tag + ' posts/' + date + '.json 可读（10 条）', source: tag };
+        }
       }
+    } catch (e) {
+      notes.push(tag + ' ERR ' + String(e && e.message || e));
     }
-  } catch (e) {
-    note += '；github ERR ' + String(e && e.message || e);
   }
-  return { ok: false, detail: '未检测到完整稿件 posts/' + date + '.json（' + note + '）', source: '' };
+  return { ok: false, detail: '未检测到完整稿件 posts/' + date + '.json（' + notes.join('；') + '）', source: '' };
 }
 
 async function sendDeadmanMail(env, date, o) {
@@ -954,7 +965,7 @@ async function runDeadmanCheck(env, opts) {
   var kv = env.ZAOBAO_KV;
   var date = opts.date || bjToday();
   var test = !!opts.test;
-  var insp = await inspectDailyPost(date);
+  var insp = await inspectDailyPost(env, date);
   var out = { ok: true, date: date, published: insp.ok, detail: insp.detail, source: insp.source, test: test, sent: false, action: '' };
   if (insp.ok && !test) { out.action = 'silent'; return out; }
   if (opts.dry) { out.action = test ? 'would-send-test' : 'would-send-alert'; return out; }
