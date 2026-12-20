@@ -1,0 +1,103 @@
+name: 每日枣报 · 新期次自动投递订阅邮件
+
+# 触发方式：
+#   1. push 新增 posts/YYYY-MM-DD.json（云端定时任务/人工发布新期次）后自动投递；
+#   2. workflow_dispatch 可手动补投指定日期（每日 12:00 发布任务不用再管邮件）。
+# 幂等：push 事件只对「新增」的期次文件触发；同一次发布若分两次提交（JSON、index），
+# 只有新增 JSON 的那次会投递。手动 dispatch 请确认未投递过再填日期。
+# 只投 verified 订阅者（由 cloud-gen/send_mail.py 过滤），不发未验证地址。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'posts/????-??-??.json'
+      - 'posts/index.json'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '指定投递日期 YYYY-MM-DD（手动补投，留空则按本次新增识别）'
+        required: false
+        type: string
+      dry_run:
+        description: '只校验与检查订阅者，不发信'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zaobao-mail-deliver
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      - name: 识别待投递期次
+        id: detect
+        run: |
+          set -e
+          D=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            D="${{ inputs.date }}"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              BEFORE="HEAD~1"
+            fi
+            D=$(git diff --name-status "$BEFORE" "${{ github.sha }}" \
+              | awk '$1=="A" && $2 ~ /^posts\/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\.json$/ {print $2}' \
+              | sed -E 's#^posts/##; s#\.json$##' | head -1)
+          fi
+          if [ -z "$D" ] || [ ! -f "posts/$D.json" ]; then
+            echo "::notice::未发现新增期次文件，跳过邮件投递"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "date=$D" >> "$GITHUB_OUTPUT"
+            echo "待投递期次：$D"
+          fi
+
+      - name: 校验本期 JSON（现行规则闸门）
+        if: steps.detect.outputs.skip != 'true'
+        run: |
+          set -e
+          D="${{ steps.detect.outputs.date }}"
+          python3 -m json.tool "posts/$D.json" > /dev/null
+          python3 cloud-gen/validate.py "posts/$D.json"
+
+      - name: 等待站点可读（新期次页面）
+        if: steps.detect.outputs.skip != 'true' && !inputs.dry_run
+        run: |
+          set -e
+          D="${{ steps.detect.outputs.date }}"
+          for i in $(seq 1 18); do
+            code=$(curl -4 -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://zaobao.sdgzu.edu.kg/posts/$D.json?cb=$RANDOM" || true)
+            echo "第 $i 次探测站点 HTTP=$code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::warning::站点 180 秒内未读到新期次，继续用 GitHub raw 取稿投递"
+
+      - name: 邮件投递（仅 verified 订阅者）
+        if: steps.detect.outputs.skip != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZAOBAO_SUB_KEY: ${{ secrets.ZAOBAO_SUB_KEY }}
+        run: |
+          set -e
+          D="${{ steps.detect.outputs.date }}"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "dry_run：只检查订阅者与验证状态，不发信"
+            python3 zaobao-mail/deliver.py --check
+          else
+            python3 cloud-gen/send_mail.py "$D"
+          fi
