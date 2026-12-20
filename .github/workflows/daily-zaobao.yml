@@ -98,12 +98,17 @@ jobs:
           D=$(TZ=Asia/Shanghai date +%F)
           BEFORE=""
           if [ -f "posts/$D.json" ]; then BEFORE=$(sha256sum "posts/$D.json" | awk '{print $1}'); fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            : > cloud-gen/.dry-run
+            echo "抽检模式（dry_run）：写入 cloud-gen/.dry-run，要求 Copilot 重新生成当天稿件（不提交、不发信）"
+          fi
           set +e
           copilot -p "$(cat cloud-gen/GENERATE.md)" -s --no-ask-user \
             --allow-tool='shell(*), write' \
             > cloud-gen/run-summary.txt 2>&1
           RC=$?
           set -e
+          rm -f cloud-gen/.dry-run
           echo "===== copilot 退出码 $RC；输出摘要 ====="
           tail -40 cloud-gen/run-summary.txt || true
           if [ "$RC" -ne 0 ]; then
