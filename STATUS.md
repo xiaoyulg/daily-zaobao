@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-19 18:25（北京时间）
+> 最近更新：2026-12-20 13:25（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论
@@ -57,3 +57,11 @@
 - **规则维护文档对齐**：`rules/README.md` 改为版本无关（按 `rules/manifest.json` 取现行文件，当前 V4.6），修掉过时的 V4.1 引用；根目录新增 `AGENTS.md`（任何 AI 对话/客户端先读 STATUS.md 与 manifest）。
 - **跨端统一提示词（可直接粘贴到任意对话/客户端）**：`开始前先读 GitHub 仓库 xiaoyulg/daily-zaobao 的 STATUS.md，以及 rules/manifest.json 指向的现行规则全文（或 GET https://zaobao.sdgzu.edu.kg/api/rules/current）；状态与规则一律以 GitHub 为准。`
 - **Copilot credits 说明**：GitHub Copilot CLI 按 token 用量扣 GitHub AI credits（1 credit = $0.01）；本仓库为个人仓库，用 `GITHUB_TOKEN` 跑 CLI 记在仓库所有者 xiaoyulg 的 Copilot 席位/计划上。具体剩余额度需登录 github.com/settings/copilot（或带 Plan read 权限的细粒度令牌调 `/users/xiaoyulg/settings/billing/ai_credit/usage`）查看。
+
+## 12-20 13:25 更新（第 029 期手工补发上线）
+
+- **12-20 12:00 主定时未产生任何运行**：Actions API 显示该工作流 `event=schedule` 累计 0 次，最近运行仍是 12-19 的 workflow_dispatch（50475569991 等）。工作流 state=active，仓库 Actions enabled（allowed_actions=all），仓库未归档、非 fork，pushed_at=2026-12-19T10:24:55Z，GitHub 平台状态正常。工作流文件 12-19 15:32（北京）才创建，12-20 12:00（UTC 04:00）是它的第一个主定时点，**未触发**。待 13:40（UTC 05:40）补发窗口验证 schedule 是否生效。
+- **第 029 期已本地按 V4.6 手工生成并上线**：`2026-12-20`，subtitle「规则落地之后，责任才找得到人」，10 条（AI 合作组织理事会首次全会、尊界 V800 召回 25321 辆、四部门约谈哈尔滨、EPDM 反倾销续征 5 年、11 月用电量、CiADS 直线加速器贯通、美国新国会与对以军售、法国反生活成本抗议、公积金 560 条与二手房数据、6 岁男孩雪中报警救人收尾）。`validate.py` 通过；GitHub commit `fa70bfb1` 提交 `posts/2026-12-20.json` + `posts/index.json`（29 条，updatedAt 2026-12-20T13:17:11+08:00）；线上 `https://zaobao.sdgzu.edu.kg/posts/2026-12-20.json` HTTP 200，内容 SHA-256 与本地一致。
+- **邮件**：`cloud-gen/send_mail.py 2026-12-20` 仅投 verified `huzhou571@outlook.com`（1 人），Cloudflare 已受理 queued，message_id `<opFeWbAR8dgPoWVyX8JysysyOeWJgagWtVK1@zaobao.sdgzu.edu.kg>`，日志 ok=true、delivered=[]、queued=[huzhou571@outlook.com]。因 029 已上线且校验通过，13:40 若触发定时，幂等预检会跳过，不会重复发信。
+- **云端生成通道仍被阻断**：Copilot CLI 仍报 `Access denied by policy settings`；即使定时正常触发，生成步骤也会失败。每天自动出报仍须替换模型通道（给 Actions 配 API Key 驱动的生成脚本，或解决 Copilot CLI 权限）；本轮未改动。
+- **遗留**：028 期 validate 两项 URL 跨条复用仍待修（未擅改已发布内容）；12-20 12:00 无 schedule run 的根因待 13:40 观察后补记。
