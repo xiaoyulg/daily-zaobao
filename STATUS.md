@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-20 13:58（北京时间）
+> 最近更新：2026-12-20 14:15（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论
@@ -80,3 +80,13 @@
   2. 把生成步骤从 Copilot CLI 改为可用的模型 API（自备 API Key 的脚本），或开通/修复 Copilot CLI 权限；
   3. 临时探针 `schedule-canary.yml` 在定性后删除；
   4. 在以上两项修好前，**每天出报仍需人工本地生成并上线**（今天 029 已按此路径完成，邮件已投递 queued）。
+
+## 12-20 14:15 更新（架构调整：WorkBuddy 云端任务生成发布 + 推送触发投递邮件）
+
+- **背景**：用户明确要求后台/云端自动生成并推送、不依赖本地电脑。GitHub Actions 的 schedule 事件 0 次到达（探针也不触发），Copilot CLI 又被策略拒绝（`Access denied`），两条原因叠加使 GitHub 侧无法自动出报。
+- **生成改回 WorkBuddy 云端任务 `cloud:15846495`**（云端沙箱执行，电脑关机/离线也能跑）：状态已恢复 **ACTIVE**，rrule `FREQ=DAILY;BYHOUR=12;BYMINUTE=0`（每日 12:00 北京时间）。prompt 已重写为 V4.6 全流程：读 `/api/rules/current`（含回退）→ WebSearch/WebFetch 多源核实 → 10 条成稿 → 下载并运行 `cloud-gen/validate.py` 硬门 → GitHub Git Data API **单次原子提交** `posts/D.json` + `posts/index.json`（头部插入、title/subtitle 同为 subtitle、保留 90 天、updatedAt 实际时刻）→ 验证 raw 与站点 200。经典 PAT 以 base64 内嵌在任务 prompt 中，仅用于发布、不打印；沙箱不读任何本机文件。
+- **订阅邮件改为推送触发**：新增 `.github/workflows/mail-on-push.yml`（push 到 main 且 `posts/*.json` 变化触发）：从 diff 找 **新增** 的 `posts/YYYY-MM-DD.json` → validate → 等站点新期次 200（最多 180 秒，超时降级用 raw 取稿）→ `cloud-gen/send_mail.py` 只投 verified 订阅者。同一期分两次提交也只触发一次。支持 `workflow_dispatch` 手动 `date` + `dry_run`。
+- **已做验证**：① `dry_run` dispatch（run 50589678058）成功：检出→识别 2026-12-20→validate→跳过等待与发信；② 推送临时无效文件 `posts/2099-01-01.json`（run 50589751161）成功触发 push 工作流、正确识别期次并在 validate 失败、邮件步骤 skipped（未发信），随后删除该临时文件（commit 5882744b）。
+- **下线**：删除 `.github/workflows/daily-zaobao.yml`（Copilot CLI 生成，策略拒绝）与临时探针 `schedule-canary.yml`。`cloud-gen/GENERATE.md` 保留作说明，不再由 Actions 调用；本地任务 `c906bb32…` 保持 PAUSED（群发已由 push 工作流承担）。
+- **待观察**：2026-12-21 12:00 首次真实云端运行；若成功，推送后会自动触发邮件工作流。运行记录在 WorkBuddy「定时任务」→ 每日枣报。若当天未发布，仍可按人工路径补发（本轮 029 即人工生成）。
+- **备注**：任务 `cloud:15846495` 之前 prompt 里的「已停用/不要恢复」说明已作废，以本条与现行 prompt 为准；2027-02 经典 PAT 到期时需生成新令牌并同步更新该任务 prompt 的 `GH_TOKEN_B64`。
