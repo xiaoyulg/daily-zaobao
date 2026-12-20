@@ -99,3 +99,11 @@
 - 演练产出 2026-12-20 第 029 期 10 条稿（subtitle「正主不在，替班的先顶一阵」）；云端 validate.py 通过（2 轮，首轮修 3 处 quote 子串），本地复验通过；跨近 30 期 comment 8-gram 0 重复、套路词 0 命中；未产生新提交、未部署、未发信。报告见 issue #1（已复核评论并关闭）。
 - 随后已恢复正式 prompt（V4.6 全流程生成+GitHub 原子提交）与 rrule 每日 12:00，状态 ACTIVE，nextRunAt 2026-12-21 12:00。
 - 观察点：演练稿第 10 条（糖葫芦）只有 1 个来源；正式运行可留意此类轻条目是否补到多源。
+
+
+## 12-20 15:40 决策记录（不重构：保留 V4.6 + WorkBuddy 云端任务，零 Copilot）
+
+- 讨论过 Gemini 建议的「RSS 规则生成 + 静态 index.html + GitHub Pages + generate_news.py」重构；**结论：不采用**。该方案会放弃 V4.6 编辑体系（10 条精选、枣评、多源核实、33 项 validate），且站点是 Cloudflare Worker 不是 GitHub Pages。
+- 主编确认：保留 V4.6 全套；站点仍为 `https://zaobao.sdgzu.edu.kg`；生成可继续用 WorkBuddy 云端任务 `cloud:15846495`；不需要自备其他模型 API；日常不调用任何 Copilot。
+- 现状核验（15:38）：`cloud:15846495` = **ACTIVE**，`FREQ=DAILY;BYHOUR=12;BYMINUTE=0`，prompt 为 V4.6 全流程（幂等检查→读 `/api/rules/current`→WebSearch/WebFetch→写稿→validate.py→Git Data API 原子提交 `posts/D.json`+`posts/index.json`→验证线上 200；发信由 push 触发 `mail-on-push.yml`，任务本身不发信）。
+- 即：**不依赖电脑、不耗 Copilot、自动生成并发布网站** 的链路已在位；唯一未验证点是 **2026-12-21 12:00 首次真实定时运行**（今日 029 为 13:17 人工补发）。
