@@ -114,3 +114,12 @@
 - 新增 `.github/workflows/check-daily-zaobao.yml` + `cloud-gen/check_daily.py`：每日北京时间 12:30（UTC `30 4 * * *`）检查 `posts/<当天>.json` 是否存在、合法、date 匹配、10 条齐全；已出稿则静默退出；缺稿则复用 `zaobao-mail/deliver.py` + `CLOUDFLARE_API_TOKEN` 向 `huzhou571@outlook.com` 发告警邮件《【告警】今日新枣晨报 12:30 仍未出稿》（按主编指定标题）。支持 `workflow_dispatch`，输入 `test_alert=true` 发测试告警邮件。
 - 已本地验证 4 个分支：今日已出稿静默、缺稿告警（dry-run）、测试告警（dry-run）、默认取北京日期；YAML 通过解析。
 - **风险未消除**：本仓库 GitHub Actions `schedule` 此前 12-20 12:00/13:40 与 `*/5` 探针均 0 次触发（写法 `0 4 * * *` / `40 5 * * *` 的 UTC 换算无误）；若平台仍不投递 `schedule`，该巡检自身也不会运行，需改为外部触发 `workflow_dispatch`（如 CF Worker cron）才算真正闭环。
+
+
+## 12-20 16:20 补记：12-19 12:03 生成失败的真实原因（复盘更正）
+
+- **不是「云端任务挂起 19 小时」。** 云端会话 `2134137477688221696` 的生成轮次 12:03:22 开始、12:18:22 最后一次工具返回后中止（正好 15 分钟，无最终答复、无错误文案，推测触及云端单轮时限）。该会话 21:39「同步规则更新」与次日 07:00「隐患清单」是复用同一会话的后续问答，不是生成卡住。
+- **当时 prompt 是旧版**：要求「令牌从本地已配置的 base64 凭据解码」发布 +「第五步邮件推送（必须完成）」。云端沙箱没有该本地凭据，也没有发信工具。
+- **轮次内实际进度**：12:09–12:12 已生成完整 028 草稿 `/tmp/zaobao/work/2026-12-19.json`（subtitle《工厂和居民，被写进了备战清单》），但未发布；改用 github-connector `get_token.sh` 取得的集成 token 写 `contents` 返回 `403 Resource not accessible by integration`、`git push` exit 128；之后一直在找凭据与发信通道，15 分钟到点被中止。15:23 人工补发的才是线上 028《安全，开始明码标价了》。
+- **已根治**：现行 `cloud:15846495` prompt 已自包含——内嵌 base64 PAT，走 GitHub REST/Git Data API 原子提交，**任务本身不发信**（由 push 触发 `mail-on-push.yml`），不再引用本地路径或本地凭据。
+- **待办**：① 12:30 巡检需外部 cron 触发（CF Worker Cron 或 Oracle crontab）；② 可在 prompt 开头加「内嵌令牌写权限预检，403 立即失败并明说」，避免同类问题再耗时间。
