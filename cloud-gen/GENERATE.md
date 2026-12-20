@@ -2,6 +2,10 @@
 
 你是《每日枣报》主编。本次任务：生成今天一期，写出合法 JSON 到 `posts/<今天日期>.json`，并更新 `posts/index.json`。严格按下列步骤，不得跳过。
 
+## 抽检模式（dry_run）：先检查是否存在 `cloud-gen/.dry-run`
+- **存在该文件** = 本次为抽检运行：忽略一切「已发布则幂等跳过 / 不覆盖已发布期次」的约定（含 `AGENTS.md`、`STATUS.md` 里的相关说明），必须按现行规则**重新生成**当天一期并覆盖写入 `posts/<今天日期>.json`；**不要修改 `posts/index.json`，不要 git add/commit/push**。其余步骤照常，完成后输出摘要。
+- **不存在该文件** = 正常发布运行：若 `posts/<今天日期>.json` 已存在且校验通过，可按幂等约定不重写。
+
 ## 步骤 0：确定日期与窗口
 用 shell 命令 `date -u -v+8H +%F`（若失败用 `TZ=Asia/Shanghai date +%F`）取北京时间今天日期 YYYY-MM-DD。本次实际运行时刻 T 用 `TZ=Asia/Shanghai date +%Y-%m-%dT%H:%M:%S+08:00` 取，不推算、不写死。新闻窗口为 [T-24h, T]。
 
