@@ -132,3 +132,7 @@
 - **时间从 12:30 改为 13:00**：历史出稿 12:07–12:53（12-14 12:30、12-16 12:52、12-17 12:45），12:30 会误报；13:00 仍早于人工兜底时间，留出约 1 小时处置。
 - **Actions 巡检工作流去掉 schedule**：`check-daily-zaobao.yml` 仅保留 `workflow_dispatch`（新增 `date` 输入），作为手动/备份；`check_daily.py` 标题同步为 13:00 /《每日枣报》。避免 GitHub schedule 若恢复时与 Worker 告警重复发信。
 - **验证**：Worker 逻辑已在 Node 模拟环境跑通 7 个分支（未授权 401 / 已上线静默 / 缺稿告警 / KV 去重 / 测试告警+限频 / Cron 调度分流 / 发送失败不写去重）；部署后已在线上调用 `dry=1` 与 `test=1` 实测（结果见当次执行记录）。
+
+- **线上实测（16:26–16:32）**：部署生效（push 后约 20–30 秒）；`GET /api/monitor/check?key=<SUB_KEY>&dry=1` → `{"source":"assets","published":true,"action":"silent"}`；`&date=2026-12-21&dry=1` → `would-send-alert`（assets/jsdelivr/raw 均 404）；`&test=1` → `test-sent`，messageId `<nLqUV8WIblKfCxhetIiJq8hsTt1E4uPtk0lx@zaobao.sdgzu.edu.kg>`（经 send_email 绑定真实发出），紧接重复调用 → `rate-limited`。
+- 排障发现：Worker 回源自身域名得 HTTP 522、GitHub API 匿名限流 403，故巡检第一优先改为 `env.ASSETS.fetch()` 读同一部署的静态资源（`source:"assets"`），jsDelivr / raw.githubusercontent 兜底。
+- 相关提交：`16c3158523`（Worker+配置+工作流+文档）、`db35838571`（诊断）、`e583ac0974`（ASSETS 优先）。`cloud:15846495` prompt 已更新（仍 ACTIVE，每日 12:00；connector 仍绑定 github，但 prompt 明令禁止使用连接器令牌发布）。
