@@ -90,3 +90,11 @@
 - **下线**：删除 `.github/workflows/daily-zaobao.yml`（Copilot CLI 生成，策略拒绝）与临时探针 `schedule-canary.yml`。`cloud-gen/GENERATE.md` 保留作说明，不再由 Actions 调用；本地任务 `c906bb32…` 保持 PAUSED（群发已由 push 工作流承担）。
 - **待观察**：2026-12-21 12:00 首次真实云端运行；若成功，推送后会自动触发邮件工作流。运行记录在 WorkBuddy「定时任务」→ 每日枣报。若当天未发布，仍可按人工路径补发（本轮 029 即人工生成）。
 - **备注**：任务 `cloud:15846495` 之前 prompt 里的「已停用/不要恢复」说明已作废，以本条与现行 prompt 为准；2027-02 经典 PAT 到期时需生成新令牌并同步更新该任务 prompt 的 `GH_TOKEN_B64`。
+
+## 12-20 14:25 更新（Copilot 通道已打通并实测；1–3 号项）
+
+- **Copilot 阻塞根因 = 账号从未开通任何 Copilot 计划**：13:37 经 `/github-copilot/signup` 开通 **Copilot Free**（免费，无付款）；`settings/copilot/features` 显示 **Copilot CLI 策略 Enabled**，此前 `Access denied by policy settings` 即因无 Copilot 许可。
+- **修了三处后 Copilot CLI 在 Actions 实测跑通**：① `cloud-gen/GENERATE.md` + 工作流加 `.dry-run` 抽检标记（否则 Copilot 读到既有 029 就按幂等不重写）；② `--allow-tool` 加 `url`（web_fetch 新闻检索被拒）；③ `--allow-tool` 用 **`shell`** 而非 `shell(*)`（官方语法 `shell(command:*?)`，`shell(*)` 不匹配任何命令 → Copilot 无法自跑 validate、留下一处 quote 非子串错误）。相关 commit：`daa6a49b88`、`69f6de11d7`、`44a669de4a`。
+- **实测（dry_run）**：run `50588309672`（#10）05:55→06:22 UTC success：Copilot 退出码 0（约 27 分钟），生成 029 抽检稿 subtitle「发展要落地，服务须跟上」10 条、境外 4 家，`cloud-gen/validate.py` **校验通过**；提交/发信按 dry_run 跳过。前两次：`50586960800`（web_fetch 被拒未写稿）、`50587176440`（生成成功 11 分钟，validate 报 items[2] quote 非 comment 逐字子串）。
+- **额度**：features 页 `Included credits 22% used`（含前面几次 dry_run）；Copilot Free 的 AI credits 额度 GitHub 未公布具体数值，按实测一次完整生成约占 15–22%/月，**免费额度不足以支撑每日出报**（要稳定每日建议 Copilot Pro $10/月 ≈1,500 credits/月，或换自备 API Key 脚本）。
+- **与 14:10 架构调整的关系**：`daily-zaobao.yml` 已被删除（commit `827814584a`），上述 Actions 生成路径目前不在 main；本段只作事实记录——备选路径若恢复需配合「外部可靠定时（CF Worker cron→workflow_dispatch）」或付费额度。GitHub `schedule` 仍 0 次（含 canary 已删前未触发）；`cloud:15846495` 已 ACTIVE（另一会话 14:24 调整 rrule），邮件由 `mail-on-push.yml` 推送触发。
