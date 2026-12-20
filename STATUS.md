@@ -98,3 +98,10 @@
 - **实测（dry_run）**：run `50588309672`（#10）05:55→06:22 UTC success：Copilot 退出码 0（约 27 分钟），生成 029 抽检稿 subtitle「发展要落地，服务须跟上」10 条、境外 4 家，`cloud-gen/validate.py` **校验通过**；提交/发信按 dry_run 跳过。前两次：`50586960800`（web_fetch 被拒未写稿）、`50587176440`（生成成功 11 分钟，validate 报 items[2] quote 非 comment 逐字子串）。
 - **额度**：features 页 `Included credits 22% used`（含前面几次 dry_run）；Copilot Free 的 AI credits 额度 GitHub 未公布具体数值，按实测一次完整生成约占 15–22%/月，**免费额度不足以支撑每日出报**（要稳定每日建议 Copilot Pro $10/月 ≈1,500 credits/月，或换自备 API Key 脚本）。
 - **与 14:10 架构调整的关系**：`daily-zaobao.yml` 已被删除（commit `827814584a`），上述 Actions 生成路径目前不在 main；本段只作事实记录——备选路径若恢复需配合「外部可靠定时（CF Worker cron→workflow_dispatch）」或付费额度。GitHub `schedule` 仍 0 次（含 canary 已删前未触发）；`cloud:15846495` 已 ACTIVE（另一会话 14:24 调整 rrule），邮件由 `mail-on-push.yml` 推送触发。
+
+## 12-20 14:38 更新（云端任务出稿演练通过）
+
+- 14:24 将 `cloud:15846495` 临时切为实验模式（只生成+校验，报告写入仓库 issue；不推送、不发信、不改仓库文件），14:34:58 完成，云端总用时约 11 分钟。
+- 演练产出 2026-12-20 第 029 期 10 条稿（subtitle「正主不在，替班的先顶一阵」）；云端 validate.py 通过（2 轮，首轮修 3 处 quote 子串），本地复验通过；跨近 30 期 comment 8-gram 0 重复、套路词 0 命中；未产生新提交、未部署、未发信。报告见 issue #1（已复核评论并关闭）。
+- 随后已恢复正式 prompt（V4.6 全流程生成+GitHub 原子提交）与 rrule 每日 12:00，状态 ACTIVE，nextRunAt 2026-12-21 12:00。
+- 观察点：演练稿第 10 条（糖葫芦）只有 1 个来源；正式运行可留意此类轻条目是否补到多源。
