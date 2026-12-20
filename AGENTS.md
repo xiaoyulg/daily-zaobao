@@ -3,8 +3,10 @@
 处理本项目任何事项前，先读这两处，勿凭记忆或本地副本判断：
 
 1. **运行状态与进展**：`STATUS.md`（建议用 `https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/STATUS.md` 读；raw 在本机常超时）。
-   - 生成+发布+邮件已全部迁至 GitHub Actions 云端（`.github/workflows/daily-zaobao.yml`，北京时间每日 12:00 主触发、13:40 补发，幂等预检）。
-   - 本机 WorkBuddy 两个定时任务（`cloud:15846495`、`c906bb32-3952-43f4-87b1-f89a74ecf915`）已 **PAUSED**，属预期，**不要恢复**。
+   - 生成+发布：WorkBuddy **云端定时任务** `cloud:15846495`（每日 12:00 北京时间，云端沙箱执行，不依赖本机开机），按 V4.6 生成并提交 `posts/D.json` + `posts/index.json`。
+   - 订阅邮件：GitHub Actions 工作流 `.github/workflows/mail-on-push.yml` 在 push 新增期次后自动校验并只投 verified 订阅者（`workflow_dispatch` 可 date+dry_run 补投/检查）。
+   - 本地 WorkBuddy 任务 `c906bb32-3952-43f4-87b1-f89a74ecf915` 保持 **PAUSED**，勿恢复；`cloud:15846495` 为云端任务，**必须保持 ACTIVE**。
+   - GitHub Actions 的 `schedule` 事件经实测 0 次到达（2026-12-20），原 Copilot CLI 生成通道被策略拒绝，二者均已弃用。
 2. **现行生成规则**：读 `rules/manifest.json` 的 `version` / `file`，再完整读 `rules/<file>`（或 `GET https://zaobao.sdgzu.edu.kg/api/rules/current`）。当前 V4.6（2026-12-19 第 029 期起生效）。改规则只按 `rules/README.md` 写入 GitHub `rules/`；本地副本只读；只在对话里说"改了规则"不算数。
 
 ## 红线 / 约定
@@ -17,5 +19,5 @@
 
 ## 每次自动运行做什么
 
-1. 幂等预检：当日 `posts/<D>.json` 存在且过 `cloud-gen/validate.py` → 跳过全部步骤。
-2. 安装 `@github/copilot` → 按 `cloud-gen/GENERATE.md` 生成（读 manifest 现行规则）→ 校验 → commit/push main → 探测线上 → `cloud-gen/send_mail.py` 投递 verified 订阅者。
+1. **云端任务（12:00）**：幂等检查（当日已发布则跳过）→ 读现行规则 → 多源取材生成 10 条 → `validate.py` 必须通过 → GitHub Git Data API 单次原子提交 `posts/D.json` 与 `posts/index.json` → 验证线上可读。
+2. **推送触发的邮件工作流**：push 新增 `posts/YYYY-MM-DD.json` → `validate.py` → 等站点可读 → `cloud-gen/send_mail.py` 只投 verified 订阅者（同日只发一次，手动 dispatch 注意勿重复）。
