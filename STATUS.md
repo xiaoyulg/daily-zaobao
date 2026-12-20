@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-20 13:25（北京时间）
+> 最近更新：2026-12-20 13:58（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论
@@ -65,3 +65,18 @@
 - **邮件**：`cloud-gen/send_mail.py 2026-12-20` 仅投 verified `huzhou571@outlook.com`（1 人），Cloudflare 已受理 queued，message_id `<opFeWbAR8dgPoWVyX8JysysyOeWJgagWtVK1@zaobao.sdgzu.edu.kg>`，日志 ok=true、delivered=[]、queued=[huzhou571@outlook.com]。因 029 已上线且校验通过，13:40 若触发定时，幂等预检会跳过，不会重复发信。
 - **云端生成通道仍被阻断**：Copilot CLI 仍报 `Access denied by policy settings`；即使定时正常触发，生成步骤也会失败。每天自动出报仍须替换模型通道（给 Actions 配 API Key 驱动的生成脚本，或解决 Copilot CLI 权限）；本轮未改动。
 - **遗留**：028 期 validate 两项 URL 跨条复用仍待修（未擅改已发布内容）；12-20 12:00 无 schedule run 的根因待 13:40 观察后补记。
+
+## 12-20 13:58 更新（定时未触发的排查结论）
+
+- **12:00 主触发与 13:40 补发窗口均未产生任何 schedule 运行**：`GET .../workflows/daily-zaobao.yml/runs?event=schedule` 累计 `total_count=0`；同时段全部运行都是用户手动 `workflow_dispatch`（13:33/13:38/13:41/13:54，actor=xiaoyulg）。
+- **已排除的本地/配置原因**：workflow `state=active`；仓库 `private=false`、`fork=false`、`archived=false`；Actions `enabled=true`、`allowed_actions=all`；默认分支 main、工作流文件在 main；仓库 `pushed_at` 当日有提交；GitHub 平台状态 `All Systems Operational`。cron 写法与 UTC 时区（`0 4 * * *`=北京 12:00，`40 5 * * *`=北京 13:40）无误。
+- **已做的两项排查动作**：
+  1. 13:44 对工作流 `460146517` 执行 disable → enable（均 HTTP 204，state 回到 active），尝试强制 GitHub 重新注册 schedule；
+  2. 13:45 在 main 新增临时探针 `.github/workflows/schedule-canary.yml`（commit `ccd2b78`，`cron: '*/5 * * * *'`，只打印 `event` 与 UTC 时间，不读写业务数据、不发信、不调外部服务）。截至 13:57，探针在 13:50、13:55 两个槽均 **0 次运行**（`total_count=0`）。
+- **结论（截至 13:57）**：不是 cron、时区、分支、权限或仓库配置问题；**GitHub 侧的 `schedule` 事件没有投递到本仓库**。工作流自 12-19 15:32 创建以来 0 次 schedule；社区 2026-12 有“新建/改过 cron 的 schedule 数小时不触发、调度器积压”的同类报告。GitHub 官方也声明 schedule 为 best-effort、整点可能延迟或丢弃，但本次连 13:40 补发与 13:50/13:55 探针均未触发，已超出普通整点延迟。
+- **云端生成通道另有一道独立故障**：用户 13:33 手动触发的 `dry_run=true` 运行 50586554219 走到了 Copilot：Copilot 退出码 0、但未写新稿，输出自述「本次运行被执行权限拒绝」；随后「posts/2026-12-20.json 与运行前完全一致」判定失败。即：**即使 schedule 恢复，生成步骤当前仍产不出稿件**。
+- **建议的下一步（待用户确认）**：
+  1. 用外部可靠定时替代 GitHub schedule：借现有 Cloudflare Worker 的 Cron Trigger 在北京时间 12:00/13:40 调 GitHub `workflow_dispatch` API（需在 Worker 配置一个可触发 Actions 的细粒度 GitHub 令牌），或改回一台常开机器定时；
+  2. 把生成步骤从 Copilot CLI 改为可用的模型 API（自备 API Key 的脚本），或开通/修复 Copilot CLI 权限；
+  3. 临时探针 `schedule-canary.yml` 在定性后删除；
+  4. 在以上两项修好前，**每天出报仍需人工本地生成并上线**（今天 029 已按此路径完成，邮件已投递 queued）。
