@@ -104,7 +104,7 @@ jobs:
           fi
           set +e
           copilot -p "$(cat cloud-gen/GENERATE.md)" -s --no-ask-user \
-            --allow-tool='shell(*), write' \
+            --allow-tool='shell(*), write, url' \
             > cloud-gen/run-summary.txt 2>&1
           RC=$?
           set -e
