@@ -889,32 +889,37 @@ function postLooksComplete(obj, date) {
 
 async function inspectDailyPost(date) {
   var cb = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  var note = '';
   try {
-    var r1 = await fetch('https://zaobao.sdgzu.edu.kg/posts/' + date + '.json?cb=' + cb, {
-      headers: { 'Cache-Control': 'no-cache' }
-    });
+    var r1 = await fetch('https://zaobao.sdgzu.edu.kg/posts/' + date + '.json?cb=' + cb);
+    note = 'site HTTP ' + r1.status;
     if (r1.ok) {
       var j1 = null;
-      try { j1 = await r1.text(); j1 = JSON.parse(j1); } catch (e) { j1 = null; }
+      try { j1 = JSON.parse(await r1.text()); } catch (e) { j1 = null; }
       if (postLooksComplete(j1, date)) {
         return { ok: true, detail: '站点 posts/' + date + '.json 已上线（10 条）', source: 'site' };
       }
-      return { ok: false, detail: '站点 posts/' + date + '.json 存在但不完整（date=' + (j1 && j1.date) + '）', source: 'site' };
+      note += '（内容不完整或非 JSON）';
     }
-  } catch (e) {}
+  } catch (e) {
+    note = 'site ERR ' + String(e && e.message || e);
+  }
   try {
     var r2 = await fetch('https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/posts/' + date + '.json?ref=main&cb=' + cb, {
       headers: { 'Accept': 'application/vnd.github.raw+json', 'User-Agent': 'zaobao-deadman' }
     });
+    note += '；github HTTP ' + r2.status;
     if (r2.ok) {
       var j2 = null;
-      try { j2 = await r2.text(); j2 = JSON.parse(j2); } catch (e) { j2 = null; }
+      try { j2 = JSON.parse(await r2.text()); } catch (e) { j2 = null; }
       if (postLooksComplete(j2, date)) {
         return { ok: true, detail: 'GitHub posts/' + date + '.json 已提交（10 条）', source: 'github' };
       }
     }
-  } catch (e) {}
-  return { ok: false, detail: '未检测到完整稿件 posts/' + date + '.json', source: '' };
+  } catch (e) {
+    note += '；github ERR ' + String(e && e.message || e);
+  }
+  return { ok: false, detail: '未检测到完整稿件 posts/' + date + '.json（' + note + '）', source: '' };
 }
 
 async function sendDeadmanMail(env, date, o) {
