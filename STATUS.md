@@ -1,44 +1,44 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-20 15:15（北京时间）
+> 最近更新：2026-12-20 16:55（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论（当前有效）
 
-**每日出报已改为「WorkBuddy 云端任务生成+发布 → GitHub push 触发邮件投递」；本机 `cloud:15846495` 已恢复 ACTIVE（云端沙箱执行，不依赖本机开关机），本机 `c906bb32` 保持 PAUSED（勿恢复）。**
+**出报 = WorkBuddy 云端任务 `cloud:15846495`（ACTIVE，每日北京 12:00，云端沙箱，不依赖本机）生成并原子提交 → Cloudflare Workers Builds 自动部署 → push 触发 `mail-on-push.yml` 投递邮件；另设「13:00 防静默断更巡检」，由 Cloudflare Worker Cron 独立执行，缺稿直接发告警邮件。全程零 Copilot、不经过本机、不依赖 GitHub Actions 的 `schedule`。**
 
-## 当前链路（2026-12-20 14:15 起，当前唯一自动路径）
+## 当前链路（2026-12-20 16:55 起）
 
-1. **生成+发布**：WorkBuddy 云端定时任务 `cloud:15846495`（ACTIVE，每日 12:00 北京，云端沙箱执行）读 `/api/rules/current`（现行 V4.6）→ 检索核实写 10 条 → 运行 `cloud-gen/validate.py` 硬门 → 用 GitHub Git Data API **单次原子提交** `posts/<D>.json` + `posts/index.json` → 验证 raw 与站点 200；Cloudflare Workers Builds 随 push 自动部署。
-2. **邮件**：`.github/workflows/mail-on-push.yml`，push main 且 `posts/*.json` 变化触发：识别 diff 中**新增**的 `posts/YYYY-MM-DD.json` → `validate.py` → 等站点新期次 200（最多 180s）→ `cloud-gen/send_mail.py` 只投 verified 订阅者。支持 `workflow_dispatch`（`date` / `dry_run`）手动补投。
-3. **已下线**：GitHub Actions `daily-zaobao.yml`（Copilot CLI 生成）与 `schedule-canary.yml` 已删除。原因：GitHub `schedule` 事件在本仓库 0 次到达（平台侧，探针也 0 次）；Copilot CLI 虽已于 12-20 13:37 开通 Free 并 dry_run 跑通（run 50588309672），但额度有限（Included credits 22% used，一次生成约 15–22%/月），仅作备选。
-4. **本机**：`~/.config/zaobao/mail.env` 已配 `ZAOBAO_SUB_KEY` + `CLOUDFLARE_API_TOKEN`（600，不入库），本机 `zaobao-mail/deliver.py` 可手动补投；**本机任务 `c906bb32` 保持 PAUSED，不要恢复**（群发由 push 工作流承担，避免重复发信）。`cloud:15846495` 的旧「已停用勿恢复」说明作废，以本条为准。
+1. **生成+发布**：`cloud:15846495` 读 `/api/rules/current`（现行 V4.6）→ 多源取材写 10 条 → `validate.py` 33 项硬闸门 → GitHub Git Data API 原子提交 `posts/<D>.json` + `posts/index.json` → 验证站点 200。**prompt 开头已加「发布令牌预检」**：解内嵌 base64 PAT → `GET /user` 与 `GET repos/.../git/ref/heads/main`，401/403 或无 `repo` scope 立即终止并明说原因，不再花步骤找凭据；prompt 明示内嵌 PAT 为唯一凭据（禁用 github-connector `get_token.sh`、本地文件、其他环境变量），且本任务不发信、不找发信工具。
+2. **防静默断更告警（新增，独立于出稿）**：`worker.js` + `wrangler.jsonc` 的 Cloudflare Cron `0 5 * * *`（UTC 05:00 = 北京 13:00）→ 检查 `https://zaobao.sdgzu.edu.kg/posts/<D>.json`（兜底 GitHub API），要求 `date==D` 且 10 条；已上线静默退出；未上线则用 `send_email` 绑定（`SEND_EMAIL`，收件人固定 `huzhou571@outlook.com`，不落密钥）发《【告警】今日《每日枣报》13:00 仍未出稿》，KV `deadman:alert:<D>` 去重（TTL 3 天）。**为何是 13:00 不是 12:30**：历史出稿 12:07–12:53，12:30 会在约 1/4 的天误报。手动验证：`GET /api/monitor/check?key=<SUB_KEY>&dry=1`（只看不上报）、`&test=1` 发测试告警（限 1 次/小时）。
+3. **邮件投递**：`.github/workflows/mail-on-push.yml`（push 新增 `posts/YYYY-MM-DD.json` 触发，validate → 等站点 200 → `cloud-gen/send_mail.py` 只投 verified 订阅者；支持 `workflow_dispatch` 手动补投）。
+4. **手动/备份巡检**：`.github/workflows/check-daily-zaobao.yml` 已去掉 `schedule`，仅 `workflow_dispatch`（`date` / `test_alert`），复用 `cloud-gen/check_daily.py`；避免与 Worker 告警重复发信。
+5. **已弃用**：GitHub Actions `schedule`（本仓库实测 0 次触发）、Copilot CLI 生成（Free 额度有限，仅备选）、本机任务 `c906bb32`（保持 PAUSED，勿恢复）。
 
-## 当前状态（截至 2026-12-20 15:10 北京）
+## 当前状态（截至 2026-12-20 16:55 北京）
 
-- 今日第 029 期（2026-12-20《规则落地之后，责任才找得到人》）已 13:17 手工按 V4.6 上线，`validate.py` 通过；`posts/index.json` 29 条。
-- 今日邮件已投递：`send_mail.py 2026-12-20` → verified `huzhou571@outlook.com` queued（message_id `<opFeWbAR8dgPoWVyX8JysysyOeWJgagWtVK1@zaobao.sdgzu.edu.kg>`）。
-- 订阅者：1 人 `huzhou571@outlook.com`（verified）。unverified 一律视同未订阅，不补发验证信、不推送、不重试。
-- 规则现行 V4.6（61,253 字节，sha256 `e48e4210…`），三通道一致（manifest / 站点 / API）。
-- **下一次真实验证点：2026-12-21 12:00** 云端任务 `cloud:15846495` 正式运行；成功后 push 应自动触发 `mail-on-push.yml` 发信。
-- 历史详情见文末各日期更新（按时间追加，旧段落中「Actions 生成」「cloud:15846495 已停用」等表述已被 14:15 及之后更新取代）。
+- 第 029 期（2026-12-20《规则落地之后，责任才找得到人》）13:17 手工按 V4.6 上线，`validate.py` 通过；`posts/index.json` 29 条；邮件已投 verified `huzhou571@outlook.com`。
+- 订阅者：1 人 `huzhou571@outlook.com`（verified）；unverified 一律视同未订阅。
+- 规则现行 V4.6（61,253 字节，sha256 `e48e4210…`），三通道一致。
+- 12-19 未出报原因已查实并纠偏：不是挂起 19 小时，是旧 prompt 要求「本地凭据 + 必须发信」，云端沙箱没有；轮次 12:03:22–12:18:22 卡在找凭据/发信上被中止。现 prompt 已自包含并加预检，见历史段 16:20。
+- **下一次真实验证点：2026-12-21 12:00**（`cloud:15846495` 首次真实定时）与 **12-21 13:00**（Worker Cron 首次告警巡检，正常出稿时应静默）。
+- 历史详情见文末各日期更新（按时间追加，旧段落已被本段取代）。
 
-## 遗留隐患与判定（2026-12-20 15:10 复核）
+## 遗留隐患与判定（2026-12-20 16:55 复核）
 
-1. **无失败告警（P1）**：云端任务若 12:00 失败或 push 后邮件步骤失败，无主动通知，只能事后看 WorkBuddy 定时任务记录 / Actions。待决定是否加告警。
-2. **第 028 期过不了新版 validate（P2，不阻塞）**：`validate.py posts/2026-12-19.json` 报 2 项 URL 跨条复用（items[5]↔items[3] 共用 163 华尔街见闻聚合页；items[7]↔items[4] 共用 cctv 壳链接），另有 items[3]↔education[0] 共用腾讯早报聚合页（脚本只列前 2 项）。V4.6 声明 028 及以前不回溯；029 起校验通过。结论：**不改已发布稿**；如需重投 028 直接 `send_mail.py`，无需重过 validate。
-3. **规则归档已补齐（本次）**：V4.4 原样补入 `rules/archive/2026-12-18_1910_V4.4.md`（53,840 字节，sha `7b4e7222…`，commit 7004833e），`archive/index.json` 10 条；`rules/ARCHIVE.md` 重写为版本无关（原仍写「现行 V4.1」）。
-4. **资料库旧文档待清（P2）**：旧 V4.5 全文（nodeId `xjtshkWL1JUZqzPGBAolpT`）与旧索引（`0nZh3a1taijDs6yMUlk64H`）仍在，可能误导旧客户端；新 V4.6 全文 `znB5pB7sW4i1Cv1IQjTBpz`、索引 `Y9apHm0vmPQ8krUGceRVIO`。
-5. **Copilot credits 可持续性**：Free 额度不足以支撑每日；若改用 Actions+Copilot 生成，需 Pro（$10/月）或改自备 API Key 脚本。
-6. **云端任务 prompt 内嵌经典 PAT**：2027-02 到期时需换新令牌并更新 prompt 中 `GH_TOKEN_B64`。
-7. **本机草稿勿当线上稿**：`/tmp/zaobao/work/2026-12-19.json` 为未发布的自拟 028 草稿，与线上 028《安全，开始明码标价了》不同。
+1. **Worker 告警首次真实触发在 12-21 13:00**：代码逻辑已在 Node 模拟环境验证 7 个分支（已上线静默 / 缺稿告警 / 去重 / 测试告警+限频 / Cron 调度 / 发送失败不写去重 / 未授权 401）；线上绑定与真实发信以 16:xx 的 `test=1` 实测为准（见历史段）。若 Worker 自身部署失败，站点仍是上一版（无告警能力但站点不受影响）。
+2. **资料库旧文档待清（P2）**：旧 V4.5 全文 `xjtshkWL1JUZqzPGBAolpT`、旧索引 `0nZh3a1taijDs6yMUlk64H` 仍在；新 V4.6 全文 `znB5pB7sW4i1Cv1IQjTBpz`、索引 `Y9apHm0vmPQ8krUGceRVIO`。
+3. **云端 prompt 内嵌经典 PAT**：scope `repo, workflow`，用户 `xiaoyulg`；2027-02 到期需换令牌并更新 prompt 的 `GH_TOKEN_B64`。
+4. **第 028 期过不了 V4.6 validate（不回溯，不阻塞）**：不改已发布稿；重投 028 直接 `send_mail.py`。
+5. **Copilot Free 仅备选**：Free 额度不够每日；不改回 Actions+Copilot。
+6. **本机草稿勿当线上稿**：`/tmp/zaobao/work/2026-12-19.json` 为未发布草稿，与线上 028《安全，开始明码标价了》不同。
 
 ## 给各对话 / 客户端的约定
 
-- 回答「自动任务是否正常 / 是否暂停 / 明天还出不出」之前，先读本文件 + GitHub 最新提交/posts 索引；不要只看本机任务列表就下结论。
-- 本机 `c906bb32` 保持 PAUSED，不要恢复；`cloud:15846495` 为 ACTIVE（云端任务，日常无需本机操作）。
-- 规则以 `rules/manifest.json` 指向的现行文件为准（当前 V4.6）；改规则走 GitHub `rules/`（见 `rules/README.md`），不要改本机缓存副本。
-- 本文件可在浏览器或 GitHub API 读取：`https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/STATUS.md`（raw 地址在本机常超时，优先用 API）。
+- 回答「自动任务是否正常 / 是否暂停 / 明天还出不出」前，先读本文件 + GitHub 最新提交/posts 索引；不要只看本机任务列表就下结论。
+- 本机 `c906bb32` 保持 PAUSED，不要恢复；`cloud:15846495` 必须保持 ACTIVE。
+- 规则以 `rules/manifest.json` 指向的现行文件为准（当前 V4.6）；改规则走 GitHub `rules/`。
+- 本文件读取：`https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/STATUS.md`（raw 常超时，优先 API）。
 
 ---
 
@@ -123,3 +123,12 @@
 - **轮次内实际进度**：12:09–12:12 已生成完整 028 草稿 `/tmp/zaobao/work/2026-12-19.json`（subtitle《工厂和居民，被写进了备战清单》），但未发布；改用 github-connector `get_token.sh` 取得的集成 token 写 `contents` 返回 `403 Resource not accessible by integration`、`git push` exit 128；之后一直在找凭据与发信通道，15 分钟到点被中止。15:23 人工补发的才是线上 028《安全，开始明码标价了》。
 - **已根治**：现行 `cloud:15846495` prompt 已自包含——内嵌 base64 PAT，走 GitHub REST/Git Data API 原子提交，**任务本身不发信**（由 push 触发 `mail-on-push.yml`），不再引用本地路径或本地凭据。
 - **待办**：① 12:30 巡检需外部 cron 触发（CF Worker Cron 或 Oracle crontab）；② 可在 prompt 开头加「内嵌令牌写权限预检，403 立即失败并明说」，避免同类问题再耗时间。
+
+
+## 12-20 16:55 纠正措施：12-19 复盘落地（prompt 预检 + Worker 13:00 独立告警）
+
+- **云端任务 prompt 已加固**（`cloud:15846495`，仍 ACTIVE，每日 12:00）：幂等检查后新增「发布令牌预检」——解内嵌 base64 PAT 后 `GET /user` + `GET repos/xiaoyulg/daily-zaobao/git/ref/heads/main`，要求 200 且 `X-OAuth-Scopes` 含 `repo`；不满足立即终止并明说原因，禁止再花步骤找凭据。另明示：内嵌 PAT 是唯一发布凭据，禁用 github-connector `get_token.sh`、本地路径/本地凭据、其他环境变量令牌；不尝试发信、不找 sendmail/msmtp/发信 skill（发信只走 push 触发的 `mail-on-push.yml`）。已实测该 PAT：`/user` 200（xiaoyulg）、scopes `repo, workflow`、仓库权限 admin/push、main `b17ae2f6`。
+- **防静默断更告警改为 Cloudflare Worker 独立执行**（不依赖 GitHub Actions schedule）：`wrangler.jsonc` 新增 cron `0 5 * * *`（北京 13:00）与 `send_email` 绑定 `SEND_EMAIL`（`destination_address` 固定 `huzhou571@outlook.com`，无需任何密钥）；`worker.js` 的 `scheduled()` 按 `event.cron` 分流（`0 5 * * *` 巡检、`45 4 * * *` 原 IndexNow），巡检检查站点/GitHub 当日 `posts/<D>.json`（`date==D` 且 10 条），缺稿发《【告警】今日《每日枣报》13:00 仍未出稿》，KV `deadman:alert:<D>` 去重 3 天；新增手动验证入口 `GET /api/monitor/check?key=<SUB_KEY>[&date=][&dry=1][&test=1]`（test 限 1 次/小时）。
+- **时间从 12:30 改为 13:00**：历史出稿 12:07–12:53（12-14 12:30、12-16 12:52、12-17 12:45），12:30 会误报；13:00 仍早于人工兜底时间，留出约 1 小时处置。
+- **Actions 巡检工作流去掉 schedule**：`check-daily-zaobao.yml` 仅保留 `workflow_dispatch`（新增 `date` 输入），作为手动/备份；`check_daily.py` 标题同步为 13:00 /《每日枣报》。避免 GitHub schedule 若恢复时与 Worker 告警重复发信。
+- **验证**：Worker 逻辑已在 Node 模拟环境跑通 7 个分支（未授权 401 / 已上线静默 / 缺稿告警 / KV 去重 / 测试告警+限频 / Cron 调度分流 / 发送失败不写去重）；部署后已在线上调用 `dry=1` 与 `test=1` 实测（结果见当次执行记录）。

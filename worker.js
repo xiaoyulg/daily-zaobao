@@ -863,6 +863,124 @@ async function handleAdmin(req, env, url) {
   return json({ error: 'not found' }, 404);
 }
 
+
+// ============ 防静默断更巡检（Dead Man's Switch） ============
+// 调度：Cloudflare Cron Trigger '0 5 * * *'（UTC 05:00 = 北京时间 13:00）。
+//   历史出稿时间集中在 12:07–12:53，13:00 仍未出稿即判定异常，避免 12:30 误报。
+// 通知：Cloudflare Email Service 的 send_email 绑定（收件人固定为已验证的告警邮箱），
+//   不依赖 GitHub Actions 的 schedule（本仓库实测 0 次触发），也不需要任何 GitHub 令牌。
+// 手动验证：GET /api/monitor/check?key=<内部密钥>[&date=YYYY-MM-DD][&test=1][&dry=1]
+var DEADMAN_TO = 'huzhou571@outlook.com';
+var DEADMAN_FROM = 'daily@zaobao.sdgzu.edu.kg';
+var DEADMAN_SUBJECT = '【告警】今日《每日枣报》13:00 仍未出稿';
+var DEADMAN_TEST_SUBJECT = '【测试】每日枣报 13:00 巡检告警（邮箱链路测试）';
+var DEADMAN_ADMIN_KEY = '292930e38c35c1833331977875421058';
+
+function bjToday() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function postLooksComplete(obj, date) {
+  if (!obj || typeof obj !== 'object') return false;
+  if (obj.date !== date) return false;
+  var items = obj.items;
+  return Array.isArray(items) && items.length === 10;
+}
+
+async function inspectDailyPost(date) {
+  var cb = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  try {
+    var r1 = await fetch('https://zaobao.sdgzu.edu.kg/posts/' + date + '.json?cb=' + cb, {
+      headers: { 'Cache-Control': 'no-cache' }
+    });
+    if (r1.ok) {
+      var j1 = null;
+      try { j1 = await r1.text(); j1 = JSON.parse(j1); } catch (e) { j1 = null; }
+      if (postLooksComplete(j1, date)) {
+        return { ok: true, detail: '站点 posts/' + date + '.json 已上线（10 条）', source: 'site' };
+      }
+      return { ok: false, detail: '站点 posts/' + date + '.json 存在但不完整（date=' + (j1 && j1.date) + '）', source: 'site' };
+    }
+  } catch (e) {}
+  try {
+    var r2 = await fetch('https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/posts/' + date + '.json?ref=main&cb=' + cb, {
+      headers: { 'Accept': 'application/vnd.github.raw+json', 'User-Agent': 'zaobao-deadman' }
+    });
+    if (r2.ok) {
+      var j2 = null;
+      try { j2 = await r2.text(); j2 = JSON.parse(j2); } catch (e) { j2 = null; }
+      if (postLooksComplete(j2, date)) {
+        return { ok: true, detail: 'GitHub posts/' + date + '.json 已提交（10 条）', source: 'github' };
+      }
+    }
+  } catch (e) {}
+  return { ok: false, detail: '未检测到完整稿件 posts/' + date + '.json', source: '' };
+}
+
+async function sendDeadmanMail(env, date, o) {
+  if (!env.SEND_EMAIL) return { ok: false, error: 'SEND_EMAIL 绑定缺失' };
+  var test = !!o.test;
+  var now = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  var subject = test ? DEADMAN_TEST_SUBJECT : DEADMAN_SUBJECT;
+  var reason = test
+    ? '这是一封测试邮件：用于验证巡检告警邮箱链路是否正常。'
+    : 'WorkBuddy 云端任务 cloud:15846495 在北京时间 12:00 后可能挂起或执行失败，请及时到 WorkBuddy 检查，并手动补发。';
+  var state = test
+    ? ('今日稿件状态：' + (o.published ? '已出稿（仍按测试模式发送）' : '未出稿'))
+    : ('巡检结果：' + (o.detail || ('未检测到完整稿件 posts/' + date + '.json')));
+  var text = '【每日枣报 · 防静默断更巡检】\n\n' + reason + '\n' + state + '\n\n巡检时间：' + now + '（北京时间）\n检查日期：' + date +
+    '\n状态说明：https://github.com/xiaoyulg/daily-zaobao/blob/main/STATUS.md\n';
+  var html = '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#2b2b2b;line-height:1.7;border:1px solid #e5dccb;border-radius:10px;background:#fffdf7;">' +
+    '<h2 style="margin:0 0 12px;font-size:18px;color:#8a2b1f;">每日枣报 · 防静默断更巡检</h2>' +
+    '<p style="margin:8px 0;"><strong>' + esc(reason) + '</strong></p>' +
+    '<p style="margin:8px 0;color:#555;">' + esc(state) + '</p>' +
+    '<p style="margin:12px 0 4px;color:#555;">巡检时间：' + esc(now) + '（北京时间）<br>检查日期：' + esc(date) + '</p>' +
+    '<p style="margin:12px 0 0;font-size:13px;color:#777;">状态说明：<a href="https://github.com/xiaoyulg/daily-zaobao/blob/main/STATUS.md">STATUS.md</a></p></div>';
+  try {
+    var res = await env.SEND_EMAIL.send({ from: DEADMAN_FROM, to: DEADMAN_TO, subject: subject, text: text, html: html });
+    return { ok: true, messageId: (res && res.messageId) || '', subject: subject };
+  } catch (e) {
+    return { ok: false, error: String((e && (e.code ? e.code + ' ' : '') + (e.message || e)) || e) };
+  }
+}
+
+async function runDeadmanCheck(env, opts) {
+  opts = opts || {};
+  var kv = env.ZAOBAO_KV;
+  var date = opts.date || bjToday();
+  var test = !!opts.test;
+  var insp = await inspectDailyPost(date);
+  var out = { ok: true, date: date, published: insp.ok, detail: insp.detail, source: insp.source, test: test, sent: false, action: '' };
+  if (insp.ok && !test) { out.action = 'silent'; return out; }
+  if (opts.dry) { out.action = test ? 'would-send-test' : 'would-send-alert'; return out; }
+  if (test) {
+    if (kv) {
+      var last = parseInt((await kv.get('deadman:test:last')) || '0', 10) || 0;
+      if (Date.now() - last < 3600000) { out.action = 'rate-limited'; return out; }
+    }
+    var tr = await sendDeadmanMail(env, date, { test: true, published: insp.ok, detail: insp.detail });
+    if (tr.ok) {
+      out.sent = true; out.messageId = tr.messageId || ''; out.action = 'test-sent';
+      if (kv) await kv.put('deadman:test:last', String(Date.now()), { expirationTtl: 7200 });
+    } else {
+      out.ok = false; out.error = tr.error || 'send failed'; out.action = 'send-failed';
+    }
+    return out;
+  }
+  if (kv) {
+    var already = await kv.get('deadman:alert:' + date);
+    if (already) { out.action = 'already-alerted'; out.messageId = already; return out; }
+  }
+  var ar = await sendDeadmanMail(env, date, { test: false, published: false, detail: insp.detail });
+  if (ar.ok) {
+    out.sent = true; out.messageId = ar.messageId || ''; out.action = 'alert-sent';
+    if (kv) await kv.put('deadman:alert:' + date, ar.messageId || 'sent', { expirationTtl: 259200 });
+  } else {
+    out.ok = false; out.error = ar.error || 'send failed'; out.action = 'send-failed';
+  }
+  return out;
+}
+
 export default {
   async fetch(request, env, ctx) {
     var url = new URL(request.url);
@@ -907,6 +1025,23 @@ export default {
     }
 
     if (path === '/api/health') return json({ ok: true, kv: !!env.ZAOBAO_KV });
+
+    // 防静默断更巡检：手动验证入口（需内部密钥；仅能发往绑定固定的告警邮箱）
+    if (path === '/api/monitor/check') {
+      var mk = request.headers.get('X-Sub-Key') || url.searchParams.get('key') || '';
+      if (!safeEqual(mk, DEADMAN_ADMIN_KEY)) return json({ ok: false, error: 'unauthorized' }, 401);
+      var mdate = String(url.searchParams.get('date') || '').slice(0, 10);
+      if (mdate && !validDate(mdate)) return json({ ok: false, error: 'bad date' }, 400);
+      return runDeadmanCheck(env, {
+        date: mdate,
+        test: url.searchParams.get('test') === '1',
+        dry: url.searchParams.get('dry') === '1'
+      }).then(function (r) {
+        return json(r);
+      }).catch(function (e) {
+        return json({ ok: false, error: String(e && e.message || e) }, 500);
+      });
+    }
 
     // 邮件订阅
     if ((path === '/api/subscribe' && (request.method === 'GET' || request.method === 'POST')) ||
@@ -953,10 +1088,21 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  // 定时推送：每天北京时间 12:45（UTC 04:45）通知搜索引擎有新内容
-  // 说明：Cloudflare Cron 按 UTC 执行；本任务与《每日枣报》生成任务（北京时间 12:45）同时刻，
-  // 保证"内容已发布 → 立刻推送收录"的先后顺序。改时间时需同步修改 wrangler.jsonc 的 crons。
+  // 定时任务（Cloudflare Cron 按 UTC 执行；时间点见 wrangler.jsonc 的 triggers.crons）：
+  //   '0 5 * * *'  = 北京时间 13:00 防静默断更巡检：当日稿件未上线则向告警邮箱发缺稿告警；
+  //   '45 4 * * *' = 北京时间 12:45 通知搜索引擎有新内容（IndexNow）。
   async scheduled(event, env, ctx) {
+    var cron = (event && event.cron) || '';
+    if (cron === '0 5 * * *') {
+      ctx.waitUntil(
+        runDeadmanCheck(env, {}).then(function (r) {
+          console.log('deadman check', JSON.stringify(r));
+        }).catch(function (e) {
+          console.error('deadman check failed', String(e && e.stack || e));
+        })
+      );
+      return;
+    }
     ctx.waitUntil(
       pushIndexNow(env).then(function (r) {
         console.log('IndexNow push', JSON.stringify(r));

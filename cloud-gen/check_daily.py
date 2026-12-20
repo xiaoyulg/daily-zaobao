@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """每日枣报 · 防静默断更巡检（Dead Man's Switch）
 
-默认逻辑（由 .github/workflows/check-daily-zaobao.yml 每日北京 12:30 调用）：
+主通道：Cloudflare Worker Cron（wrangler.jsonc 的 0 5 * * * = 北京 13:00）内置同一巡检并直接用
+send_email 绑定发告警；本脚本供 .github/workflows/check-daily-zaobao.yml 手动 / 备份调用：
   1. 取北京时间当天 D；
   2. 检查 posts/D.json 是否存在、为合法 JSON、date==D 且 items 为 10 条；
   3. 已出稿：静默退出（不发信，退出码 0）；
@@ -24,8 +25,8 @@ import sys
 BJ = datetime.timezone(datetime.timedelta(hours=8))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALERT_TO_DEFAULT = "huzhou571@outlook.com"
-SUBJECT_ALERT = "【告警】今日新枣晨报 12:30 仍未出稿"
-SUBJECT_TEST = "【测试】每日枣报 12:30 巡检告警（邮箱链路测试）"
+SUBJECT_ALERT = "【告警】今日《每日枣报》13:00 仍未出稿"
+SUBJECT_TEST = "【测试】每日枣报 13:00 巡检告警（邮箱链路测试）"
 
 
 def today_bj():
@@ -64,8 +65,8 @@ def send_alert(date, to_email, test_mode, exists):
         state = "今日稿件状态：%s" % ("已出稿（仍按测试模式发送）" if exists else "未出稿")
     else:
         subject = SUBJECT_ALERT
-        reason = ("WorkBuddy 云端任务 cloud:15846495 在 12:00 后可能再次挂起或执行失败，"
-                  "请及时登录检查并手动补发。")
+        reason = ("WorkBuddy 云端任务 cloud:15846495 在北京时间 12:00 后可能挂起或执行失败，"
+                  "请及时到 WorkBuddy 检查并手动补发。")
         state = "巡检结果：未检测到当日完整稿件（posts/%s.json）。" % date
 
     text = (

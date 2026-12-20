@@ -1,13 +1,12 @@
-name: 每日枣报 · 12:30 防静默断更巡检
+name: 每日枣报 · 防静默断更巡检（手动 / 备份）
 
-# Dead Man's Switch：不改生成/发信流程，只做缺稿告警。
-# 触发：每日 UTC 04:30 = 北京时间 12:30；或手动 workflow_dispatch。
+# 主告警已迁到 Cloudflare Worker Cron（wrangler.jsonc: '0 5 * * *' = 北京 13:00，
+# 当日稿件未上线则用 send_email 绑定向 huzhou571@outlook.com 发缺稿告警，KV 去重）。
+# 本仓库 GitHub Actions 的 schedule 实测 0 次触发，故本工作流不设 schedule，仅保留手动触发。
 # 逻辑：当天 posts/YYYY-MM-DD.json 存在且合法（10 条）→ 静默退出；
-#       否则复用 zaobao-mail/deliver.py + CLOUDFLARE_API_TOKEN 发告警邮件到告警邮箱。
+#       否则复用 zaobao-mail/deliver.py + CLOUDFLARE_API_TOKEN 发告警邮件。
 
 on:
-  schedule:
-    - cron: '30 4 * * *'
   workflow_dispatch:
     inputs:
       test_alert:
@@ -15,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      date:
+        description: '检查日期 YYYY-MM-DD（留空 = 北京时间今天）'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -40,8 +44,7 @@ jobs:
           TZ: Asia/Shanghai
         run: |
           set -euo pipefail
-          if [ "${{ inputs.test_alert }}" = "true" ]; then
-            python3 cloud-gen/check_daily.py --test-alert
-          else
-            python3 cloud-gen/check_daily.py
-          fi
+          ARGS=()
+          if [ -n "${{ inputs.date }}" ]; then ARGS+=(--date "${{ inputs.date }}"); fi
+          if [ "${{ inputs.test_alert }}" = "true" ]; then ARGS+=(--test-alert); fi
+          python3 cloud-gen/check_daily.py "${ARGS[@]}"
