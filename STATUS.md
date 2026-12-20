@@ -107,3 +107,10 @@
 - 主编确认：保留 V4.6 全套；站点仍为 `https://zaobao.sdgzu.edu.kg`；生成可继续用 WorkBuddy 云端任务 `cloud:15846495`；不需要自备其他模型 API；日常不调用任何 Copilot。
 - 现状核验（15:38）：`cloud:15846495` = **ACTIVE**，`FREQ=DAILY;BYHOUR=12;BYMINUTE=0`，prompt 为 V4.6 全流程（幂等检查→读 `/api/rules/current`→WebSearch/WebFetch→写稿→validate.py→Git Data API 原子提交 `posts/D.json`+`posts/index.json`→验证线上 200；发信由 push 触发 `mail-on-push.yml`，任务本身不发信）。
 - 即：**不依赖电脑、不耗 Copilot、自动生成并发布网站** 的链路已在位；唯一未验证点是 **2026-12-21 12:00 首次真实定时运行**（今日 029 为 13:17 人工补发）。
+
+
+## 12-20 16:00 新增防静默断更巡检（Dead Man's Switch）
+
+- 新增 `.github/workflows/check-daily-zaobao.yml` + `cloud-gen/check_daily.py`：每日北京时间 12:30（UTC `30 4 * * *`）检查 `posts/<当天>.json` 是否存在、合法、date 匹配、10 条齐全；已出稿则静默退出；缺稿则复用 `zaobao-mail/deliver.py` + `CLOUDFLARE_API_TOKEN` 向 `huzhou571@outlook.com` 发告警邮件《【告警】今日新枣晨报 12:30 仍未出稿》（按主编指定标题）。支持 `workflow_dispatch`，输入 `test_alert=true` 发测试告警邮件。
+- 已本地验证 4 个分支：今日已出稿静默、缺稿告警（dry-run）、测试告警（dry-run）、默认取北京日期；YAML 通过解析。
+- **风险未消除**：本仓库 GitHub Actions `schedule` 此前 12-20 12:00/13:40 与 `*/5` 探针均 0 次触发（写法 `0 4 * * *` / `40 5 * * *` 的 UTC 换算无误）；若平台仍不投递 `schedule`，该巡检自身也不会运行，需改为外部触发 `workflow_dispatch`（如 CF Worker cron）才算真正闭环。

@@ -1,0 +1,47 @@
+name: 每日枣报 · 12:30 防静默断更巡检
+
+# Dead Man's Switch：不改生成/发信流程，只做缺稿告警。
+# 触发：每日 UTC 04:30 = 北京时间 12:30；或手动 workflow_dispatch。
+# 逻辑：当天 posts/YYYY-MM-DD.json 存在且合法（10 条）→ 静默退出；
+#       否则复用 zaobao-mail/deliver.py + CLOUDFLARE_API_TOKEN 发告警邮件到告警邮箱。
+
+on:
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: '测试模式：无论今日是否已出稿，都发一封测试告警邮件（验证邮箱链路）'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zaobao-deadman-switch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: 巡检今日稿件（缺稿则发告警邮件）
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZAOBAO_ALERT_TO: huzhou571@outlook.com
+          TZ: Asia/Shanghai
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.test_alert }}" = "true" ]; then
+            python3 cloud-gen/check_daily.py --test-alert
+          else
+            python3 cloud-gen/check_daily.py
+          fi
