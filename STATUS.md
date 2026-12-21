@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-20 16:55（北京时间）
+> 最近更新：2026-12-21 14:30（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论（当前有效）
@@ -15,19 +15,21 @@
 4. **手动/备份巡检**：`.github/workflows/check-daily-zaobao.yml` 已去掉 `schedule`，仅 `workflow_dispatch`（`date` / `test_alert`），复用 `cloud-gen/check_daily.py`；避免与 Worker 告警重复发信。
 5. **已弃用**：GitHub Actions `schedule`（本仓库实测 0 次触发）、Copilot CLI 生成（Free 额度有限，仅备选）、本机任务 `c906bb32`（保持 PAUSED，勿恢复）。
 
-## 当前状态（截至 2026-12-20 16:55 北京）
+## 当前状态（截至 2026-12-21 14:30 北京）
 
+- **2026-12-21 首次真实定时全链路成功（关机状态，不依赖本机）**：`cloud:15846495` 12:00 自动触发，12:16:42 提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过，`issueNo=030`）→ Cloudflare Workers Builds 自动部署（站点 `/posts/2026-12-21.json` 200）→ push 触发 `mail-on-push.yml` run `50726924382` success，12:19:59 投递唯一 verified `huzhou571@outlook.com`（queued，message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）→ 13:00 Worker 巡检当天已上线、`/api/monitor/check?dry=1` 返回 `silent`，无告警。
+- 投递工作流「等待站点可读」步骤 180 秒内未探到 200，按设计回退 GitHub raw 取稿投递；原因是 Actions 出口 IP 访问站点遇 Bot Fight 挑战（既有已知项，不影响投递）。
 - 第 029 期（2026-12-20《规则落地之后，责任才找得到人》）13:17 手工按 V4.6 上线，`validate.py` 通过；`posts/index.json` 29 条；邮件已投 verified `huzhou571@outlook.com`。
 - 订阅者：1 人 `huzhou571@outlook.com`（verified）；unverified 一律视同未订阅。
 - 规则现行 V4.6（61,253 字节，sha256 `e48e4210…`），三通道一致。
 - 12-19 未出报原因已查实并纠偏：不是挂起 19 小时，是旧 prompt 要求「本地凭据 + 必须发信」，云端沙箱没有；轮次 12:03:22–12:18:22 卡在找凭据/发信上被中止。现 prompt 已自包含并加预检，见历史段 16:20。
-- **下一次真实验证点：2026-12-21 12:00**（`cloud:15846495` 首次真实定时）与 **12-21 13:00**（Worker Cron 首次告警巡检，正常出稿时应静默）。
+- 自动链路已验证闭环：云端定时生成 → 原子提交 → 自动部署 → push 触发邮件 → 13:00 巡检静默，全程本机关机。缺稿告警分支（Worker Cron 发送告警）尚未在真实缺稿场景触发过，逻辑与发信绑定已演练/实测。
 - 历史详情见文末各日期更新（按时间追加，旧段落已被本段取代）。
 
-## 遗留隐患与判定（2026-12-20 16:55 复核）
+## 遗留隐患与判定（2026-12-21 14:30 复核）
 
-1. **Worker 告警首次真实触发在 12-21 13:00**：代码逻辑已在 Node 模拟环境验证 7 个分支（已上线静默 / 缺稿告警 / 去重 / 测试告警+限频 / Cron 调度 / 发送失败不写去重 / 未授权 401）；线上绑定与真实发信以 16:xx 的 `test=1` 实测为准（见历史段）。若 Worker 自身部署失败，站点仍是上一版（无告警能力但站点不受影响）。
-2. **资料库旧文档待清（P2）**：旧 V4.5 全文 `xjtshkWL1JUZqzPGBAolpT`、旧索引 `0nZh3a1taijDs6yMUlk64H` 仍在；新 V4.6 全文 `znB5pB7sW4i1Cv1IQjTBpz`、索引 `Y9apHm0vmPQ8krUGceRVIO`。
+1. **Worker 告警的「缺稿」分支尚未真实触发**：12-21 13:00 cron 在正常出稿日应静默（已确认当天 12:16 已上线、dry 检查 `silent`）；7 个分支已在 Node 模拟验证，线上 `test=1` 真实发信与限频已测；日后遇到真实缺稿才能验证 cron→告警全流程。
+2. **资料库归档已完成（12-20 17:00）**：根目录仅留 V4.6 全文 `znB5pB7sW4i1Cv1IQjTBpz` 与索引 `Y9apHm0vmPQ8krUGceRVIO`；旧 V4.5/V4.3/V4.1 六份文档与 ARCHIVE 总览已移入文件夹《每日枣报 · 规则归档（历史版本）》（资料库无删除 API）。
 3. **云端 prompt 内嵌经典 PAT**：scope `repo, workflow`，用户 `xiaoyulg`；2027-02 到期需换令牌并更新 prompt 的 `GH_TOKEN_B64`。
 4. **第 028 期过不了 V4.6 validate（不回溯，不阻塞）**：不改已发布稿；重投 028 直接 `send_mail.py`。
 5. **Copilot Free 仅备选**：Free 额度不够每日；不改回 Actions+Copilot。
@@ -43,6 +45,10 @@
 ---
 
 ## 历史更新记录（按时间追加，仅供追溯）
+
+## 12-21 14:30 更新（首次真实定时全链路成功，关机状态）
+- 12:16:42 云端任务提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过）；站点 200；`mail-on-push` run `50726924382` success，12:19:59 给 huzhou571@outlook.com queued（message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）；`/api/monitor/check?dry=1` → published=true / silent。
+- 说明：本机全程关机；Actions 探测站点 180s 未获 200（Bot Fight 挑战）后回退 GitHub raw 取稿，投递不受影响。
 
 ## 18:25 更新（云端推送自检通过 + 工作流加固 + 规则文档）
 
