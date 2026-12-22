@@ -302,6 +302,12 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
 .wx-card-txt b { font-size: 14px; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wx-card-txt span { font-size: 12px; line-height: 1.5; color: var(--ink-soft); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wx-card-txt em { font-size: 11px; color: var(--muted); font-style: normal; margin-top: 5px; }
+/* 分享图预览：竖版海报，限制高度可滚动查看 */
+.wx-poster { display: block; position: relative; margin-bottom: 16px; border-radius: 10px; overflow: hidden; background: var(--accent-soft); border: 1px solid var(--line); }
+.wx-poster img { display: block; width: 100%; max-height: 52vh; object-fit: contain; object-position: top; }
+.wx-poster.fallback img { max-height: 140px; object-fit: cover; }
+.wx-poster-tip { position: absolute; right: 8px; bottom: 8px; font-size: 11px; color: #fff; background: rgba(20,18,15,.6); padding: 3px 8px; border-radius: 20px; pointer-events: none; }
+.wx-actions a.sh-dl { text-decoration: none; text-align: center; display: inline-block; }
 .wx-steps { margin-bottom: 18px; }
 .wx-steps > span { font-size: 12px; font-weight: 600; color: var(--accent); }
 .wx-steps ol { margin: 8px 0 0; padding-left: 20px; }

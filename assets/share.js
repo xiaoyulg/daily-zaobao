@@ -53,6 +53,12 @@
 
   function coverURL() { return location.origin + '/assets/cover.png'; }
 
+  // 分享图：单条 → /assets/shares/<date>/<no>.png；整期 → /assets/shares/<date>/all.png
+  function shareImageURL(data) {
+    var base = location.origin + '/assets/shares/' + encodeURIComponent(data.date || '') + '/';
+    return data.kind === 'item' && data.no ? base + (data.no < 10 ? '0' + data.no : data.no) + '.png' : base + 'all.png';
+  }
+
   function iconButton(b) {
     return '<button type="button" class="sh-ico ' + b.cls + '" data-act="' + b.act +
       '" title="' + esc(b.label) + '" aria-label="' + esc(b.label) + '">' + b.icon + '</button>';
@@ -126,43 +132,45 @@
     if (ov.parentNode) ov.parentNode.removeChild(ov);
   }
 
-  // 微信/朋友圈：展示分享卡片预览 + 明确的分平台操作指引
+  // 微信/朋友圈：展示「标题+枣评」分享图 + 保存指引（图片可长按/点击保存）
   function showWxSheet(act, data) {
     var isMoment = act === 'moments';
     var url = landingURL(data);
+    var imgURL = shareImageURL(data);
     var title = data.kind === 'issue'
       ? ('每日枣报 · ' + data.date + '｜' + data.title)
       : ('每日枣报｜' + data.title);
-    var summary = data.quote || (data.kind === 'issue' ? '每天十条要闻，附枣评。' : '');
     var badge = isMoment ? '朋友圈' : '微信好友';
     var icon = isMoment ? ICON.moments : ICON.wechat;
+    var fileName = '每日枣报-' + data.date + (data.kind === 'item' ? '-' + data.no : '-全期') + '.png';
 
     var ov = document.createElement('div');
     ov.className = 'share-overlay';
+
+    // 微信内：长按图片保存；否则：点击「保存图片」按钮
     var steps;
     if (inWeChat()) {
-      steps = isMoment
-        ? '<li>点右上角 <b>···</b></li><li>选「分享到朋友圈」</li>'
-        : '<li>点右上角 <b>···</b></li><li>选「发送给朋友」</li><li>选择好友后发送</li>';
-    } else if (navigator.share) {
-      steps = '<li>点下方「系统分享」</li><li>在面板中选择 <b>' + badge + '</b></li>';
+      steps = '<li>长按下方图片 →「保存到相册」</li>' +
+        '<li>打开微信 → ' + (isMoment ? '发现 → 朋友圈 → 相机图标，从相册选刚存的图' : '选好友 → 从相册选刚存的图') + '</li>' +
+        '<li>读者长按图上二维码 →「···」→「在浏览器打开」读全文</li>';
     } else {
-      steps = isMoment
-        ? '<li>点「复制卡片链接」</li><li>打开微信 → 发现 → 朋友圈</li><li>长按相机图标粘贴发布</li>'
-        : '<li>点「复制卡片链接」</li><li>打开微信，选择好友</li><li>粘贴发送</li>';
+      steps = '<li>点「保存图片」下载到手机相册</li>' +
+        '<li>打开微信 → ' + (isMoment ? '朋友圈 → 相机图标，从相册选图' : '选好友 → 从相册选图') + '</li>' +
+        '<li>读者长按图上二维码 →「···」→「在浏览器打开」读全文</li>';
     }
 
     ov.innerHTML = '<div class="wx-sheet">' +
       '<div class="wx-sheet-hd"><span class="wx-sheet-ico ' + (isMoment ? 'sh-moments' : 'sh-wechat') + '">' + icon + '</span>' +
-      '<div><b>分享到' + badge + '</b><small>卡片已备好，按提示发送即可</small></div>' +
+      '<div><b>分享到' + badge + '</b><small>图片已备好，保存后从相册发送</small></div>' +
       '<button type="button" class="share-x" data-close aria-label="关闭">×</button></div>' +
-      '<div class="wx-card"><img src="' + esc(coverURL()) + '" alt="分享封面">' +
-      '<div class="wx-card-txt"><b>' + esc(title) + '</b><span>' + esc(summary) + '</span>' +
-      '<em>zaobao.sdgzu.edu.kg</em></div></div>' +
+      '<a class="wx-poster" href="' + esc(imgURL) + '" target="_blank" rel="noopener" aria-label="点击查看大图">' +
+      '<img src="' + esc(imgURL) + '" alt="分享图：标题与枣评" ' +
+      'onerror="this.onerror=null;this.src=\'' + esc(coverURL()) + '\';this.closest(\'a\').classList.add(\'fallback\');">' +
+      '<span class="wx-poster-tip">点图看大图 · 长按可保存</span></a>' +
       '<div class="wx-steps"><span>操作步骤</span><ol>' + steps + '</ol></div>' +
       '<div class="wx-actions">' +
-      (navigator.share && !inWeChat() ? '<button type="button" class="sh-dl" data-sys>系统分享</button>' : '') +
-      '<button type="button" class="' + (navigator.share && !inWeChat() ? 'sh-close' : 'sh-dl') + '" data-copylink>复制卡片链接</button>' +
+      '<a class="sh-dl" href="' + esc(imgURL) + '" download="' + esc(fileName) + '">保存图片</a>' +
+      '<button type="button" class="sh-close" data-copylink>复制链接</button>' +
       '</div></div>';
     document.body.appendChild(ov);
 
@@ -170,12 +178,12 @@
       var t = e.target;
       if (t === ov || (t.closest && t.closest('[data-close]'))) return closeOverlay(ov);
       if (t.closest && t.closest('[data-copylink]')) {
-        copy(url).then(function () { toast('卡片链接已复制'); });
+        copy(url).then(function () { toast('链接已复制，可粘贴到微信'); });
         return;
       }
-      if (t.closest && t.closest('[data-sys]')) {
-        navigator.share({ title: title, text: summary, url: url }).catch(function () {});
-        return;
+      // 点「保存图片」但浏览器不支持 download 属性时给出提示
+      if (t.closest && t.closest('[download]') && !('download' in document.createElement('a'))) {
+        toast('请长按图片保存到相册');
       }
     });
   }
