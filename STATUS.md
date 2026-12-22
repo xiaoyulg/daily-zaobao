@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-21 14:30（北京时间）
+> 最近更新：2026-12-22 21:15（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论（当前有效）
@@ -15,7 +15,7 @@
 4. **手动/备份巡检**：`.github/workflows/check-daily-zaobao.yml` 已去掉 `schedule`，仅 `workflow_dispatch`（`date` / `test_alert`），复用 `cloud-gen/check_daily.py`；避免与 Worker 告警重复发信。
 5. **已弃用**：GitHub Actions `schedule`（本仓库实测 0 次触发）、Copilot CLI 生成（Free 额度有限，仅备选）、本机任务 `c906bb32`（保持 PAUSED，勿恢复）。
 
-## 当前状态（截至 2026-12-21 14:30 北京）
+## 当前状态（截至 2026-12-22 21:15 北京）
 
 - **2026-12-21 首次真实定时全链路成功（关机状态，不依赖本机）**：`cloud:15846495` 12:00 自动触发，12:16:42 提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过，`issueNo=030`）→ Cloudflare Workers Builds 自动部署（站点 `/posts/2026-12-21.json` 200）→ push 触发 `mail-on-push.yml` run `50726924382` success，12:19:59 投递唯一 verified `huzhou571@outlook.com`（queued，message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）→ 13:00 Worker 巡检当天已上线、`/api/monitor/check?dry=1` 返回 `silent`，无告警。
 - 投递工作流「等待站点可读」步骤 180 秒内未探到 200，按设计回退 GitHub raw 取稿投递；原因是 Actions 出口 IP 访问站点遇 Bot Fight 挑战（既有已知项，不影响投递）。
@@ -45,6 +45,11 @@
 ---
 
 ## 历史更新记录（按时间追加，仅供追溯）
+
+## 12-22 21:15 更新（手机端云同步包落地，分享改图片模式）
+- 从资料库 zip（nodeId `0lPQqskmW2oktvfqlJt8Z7`）导出 `cloud-sync/` 并经 GitHub API/直推落 main，commit `e65901cf`（`feat: 分享改图片模式 + 第2条双源修正 + 微信验证文件`）。16 个文件：assets/share.js、assets/style.css、assets/shares/2026-12-19/ 11 张 PNG、cloud-gen/generate_share_images.py、posts/2026-12-22.json（仅第2条）、微信验证 txt。两份待办 md 与所有 workflow 未动。
+- 第2条来源改为新华社（中国政府网刊发通稿）+ 经济日报（记者常理），不再有央视集锦；`facts`/`sourceSpans` 同步配套调整，第1、3–10 条逐字未动。
+- 线上验证全通过：03.png 200（PNG 1080x1440）、验证 txt 内容精确匹配、share.js 含 `assets/shares` 图片模式、第2条来源连续 3 次请求均为新来源。部署约 1 分钟后生效，期间有短暂滚动不一致。
 
 ## 12-21 14:30 更新（首次真实定时全链路成功，关机状态）
 - 12:16:42 云端任务提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过）；站点 200；`mail-on-push` run `50726924382` success，12:19:59 给 huzhou571@outlook.com queued（message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）；`/api/monitor/check?dry=1` → published=true / silent。
