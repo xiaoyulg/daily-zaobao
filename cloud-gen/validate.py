@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""每日枣报生成结果校验闸门（V4.5/V4.6 机械可判定项，纯标准库，无第三方依赖）。
+"""每日枣报生成结果校验闸门（V4.5/V4.6/V4.7 机械可判定项，纯标准库，无第三方依赖）。
 
 用法：
   python3 cloud-gen/validate.py posts/2026-12-19.json
@@ -25,6 +25,8 @@ CLICHE = [
 ALLOWED_TOP = {"date", "issueNo", "subtitle", "lead", "items", "education", "editorNote"}
 ALLOWED_ITEM = {"title", "tags", "facts", "comment", "quote", "sources", "sourceSpans"}
 TAG_CLOSE = ["收尾"]
+# V4.7：AI 模板化对称对偶句式（整期 10 条 comment 合计上限 2 次）
+DUAL_PATTERNS = [re.compile(r"不在.{1,15}[而在]"), re.compile(r"不是.{1,15}而是")]
 
 
 def check(path):
@@ -86,6 +88,8 @@ def check(path):
     foreign = 0
     outlets = set()
     url_owner = {}  # V4.6：同一 URL 不得跨条复用为不同事实的来源
+    dual_hits = []  # V4.7：对偶句命中
+    quote_ends = []  # V4.7：高亮金句末尾字符
     for i, it in enumerate(items):
         if not isinstance(it, dict):
             errs.append("items[%d] 非对象" % i)
@@ -126,9 +130,14 @@ def check(path):
         comment = it.get("comment", "")
         if len(comment) > 260:
             errs.append("%s comment %d 字 > 260（V4.4 一票否决）" % (tag, len(comment)))
+        for pat in DUAL_PATTERNS:
+            for m in pat.finditer(comment):
+                dual_hits.append("%s「%s」" % (tag, m.group(0)))
         quote = it.get("quote", "")
         if quote and quote not in comment:
             errs.append("%s quote 非 comment 逐字子串" % tag)
+        if quote:
+            quote_ends.append((tag, quote[-1], quote.endswith("。")))
 
         # sourceSpans 硬校验
         facts = it.get("facts", "")
@@ -172,6 +181,14 @@ def check(path):
                     foreign_check = True
             elif isinstance(src, str):
                 errs.append("%s sources[%d] 为字符串，新期次须 {name,url} 对象" % (tag, idx))
+
+    # V4.7：AI 对偶句超标 / 高亮金句末尾标点不统一（拦截以便改稿重试）
+    if len(dual_hits) > 2:
+        errs.append("AI 对偶句超标：整期 comment 命中 %d 次（上限 2）：%s" %
+                    (len(dual_hits), "；".join(dual_hits[:5])))
+    if len(set(flag for _, _, flag in quote_ends)) > 1:
+        errs.append("高亮金句末尾标点不统一（须统一保留句号或统一不加）：%s" %
+                    "、".join("%s「%s」" % (t, ch) for t, ch, _ in quote_ends))
 
     if closes < 1:
         errs.append("缺少「收尾」标签的第 10 条")
