@@ -164,3 +164,8 @@
 - **线上实测（16:26–16:32）**：部署生效（push 后约 20–30 秒）；`GET /api/monitor/check?key=<SUB_KEY>&dry=1` → `{"source":"assets","published":true,"action":"silent"}`；`&date=2026-12-21&dry=1` → `would-send-alert`（assets/jsdelivr/raw 均 404）；`&test=1` → `test-sent`，messageId `<nLqUV8WIblKfCxhetIiJq8hsTt1E4uPtk0lx@zaobao.sdgzu.edu.kg>`（经 send_email 绑定真实发出），紧接重复调用 → `rate-limited`。
 - 排障发现：Worker 回源自身域名得 HTTP 522、GitHub API 匿名限流 403，故巡检第一优先改为 `env.ASSETS.fetch()` 读同一部署的静态资源（`source:"assets"`），jsDelivr / raw.githubusercontent 兜底。
 - 相关提交：`16c3158523`（Worker+配置+工作流+文档）、`db35838571`（诊断）、`e583ac0974`（ASSETS 优先）。`cloud:15846495` prompt 已更新（仍 ACTIVE，每日 12:00；connector 仍绑定 github，但 prompt 明令禁止使用连接器令牌发布）。
+
+## 12-27 14:50 外部诊断修复（校验器 + 元数据 + 规则瘦身）
+- `cloud-gen/validate.py`：修复 `foreign_check` 假校验（国际标签条目逐条初始化 `has_foreign` 并核对境外原文媒体正则，缺失即拦截；正则对齐规则 §2.1 C 级/§2.2）；抽取 `check_item()` 供正文 `items` 与 `education.items` 共用（枣评 ≤260、禁用词/套路短语、quote 逐字子串、sourceSpans 唯一与全引用、URL 跨条含教育观察复用均拦截）；`DUAL_PATTERNS` 补「与其说…不如说」「表面上…实际上」「看似…实则」；转载堆砌仅打印 `[WARN]` 不阻断。定向测试 6 组全通过；最新一期 `posts/2026-12-27.json` 校验通过。
+- `rules/zaobao-prompt-V4.7.md` 瘦身：67,214 B → 59,781 B（sha `4fbdff32c4f2…`），版本演变历史/补丁说明/事故背景与废止分层残留剥离到 `rules/ARCHIVE.md`，35 项质检与全部硬规则原样保留；`rules/manifest.json` 修正 title、effectiveFrom=2026-12-28、bytes、sha256、updatedAt 与 changelog；`rules/README.md`、`rules/ARCHIVE.md`、`AGENTS.md` 版本引用同步至 V4.7。
+- `cloud:15846495` 版本自检加正式版本号正则 `^zaobao-prompt-V\d+\.\d+\.md$`（排除草稿/测试文件），调度（每日 12:00）、发信流程、凭据与幂等未变。前端 `assets/app.js` 未改动，`getAllIssues` 仅在 `#/tags`、`#/tag/…` 触发，首页初始化与 `#/archive` 均不调用。

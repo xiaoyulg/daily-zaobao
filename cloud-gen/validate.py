@@ -25,20 +25,163 @@ CLICHE = [
 ALLOWED_TOP = {"date", "issueNo", "subtitle", "lead", "items", "education", "editorNote"}
 ALLOWED_ITEM = {"title", "tags", "facts", "comment", "quote", "sources", "sourceSpans"}
 TAG_CLOSE = ["收尾"]
-# V4.7：AI 模板化对称对偶句式（整期 10 条 comment 合计上限 2 次）
-DUAL_PATTERNS = [re.compile(r"不在.{1,15}[而在]"), re.compile(r"不是.{1,15}而是")]
+# AI 模板化对称对偶句式（整期 comment 合计上限 2 次）
+DUAL_PATTERNS = [
+    re.compile(r"不在.{1,15}[而在]"),
+    re.compile(r"不是.{1,15}而是"),
+    re.compile(r"与其说.{1,20}不如说"),
+    re.compile(r"表面上.{1,20}实际上"),
+    re.compile(r"看似.{1,20}实则"),
+]
+# 境外原文主流媒体识别（国际标签条目须至少命中一家；对齐规则 §2.1 C 级与 §2.2）
+FOREIGN_SOURCE_RE = re.compile(
+    r"路透|Reuters|美联|(?<![A-Za-z])AP(?![A-Za-z])|彭博|Bloomberg|"
+    r"金融时报|(?<![A-Za-z])FT(?![A-Za-z])|BBC|纽约时报|(?<![A-Za-z])NYT(?![A-Za-z])|"
+    r"华尔街|WSJ|日经|日本时报|共同社|Kyodo|法新社|AFP|韩联社|Yonhap|"
+    r"德国新闻社|dpa|CNA|联合早报|经济学人|Economist|海峡时报|Straits Times|"
+    r"时代周刊|TIME|华盛顿邮报|WaPo|CNBC|Politico|Axios|Atlantic|"
+    r"卫报|Guardian|电讯报|明镜|世界报|Le Monde|国家报|"
+    r"MIT科技评论|Verge|Nature|Science", re.I
+)
+REPRINT_RE = re.compile(r"经.{1,20}?转载")
 
 
-def check(path):
-    errs = []
+class CheckCtx:
+    """全期共享校验状态。"""
+    def __init__(self):
+        self.errs = []
+        self.warns = []
+        self.seen_titles = set()
+        self.closes = 0
+        self.foreign = 0
+        self.outlets = set()
+        self.url_owner = {}  # 同一 URL 不得跨条复用为不同事实的来源
+        self.dual_hits = []  # 对偶句命中
+        self.quote_ends = []  # 高亮金句末尾字符
+        self.reprint_names = {}  # 来源名含「经…转载」的出现次数
+
+
+def check_item(it, tag, ctx, aggregate=True):
+    """校验单个条目；正文 items 与 education.items 共用。
+
+    aggregate=True 时计入全期统计（标题去重、收尾位、国际条目数、对偶句、
+    金句标点、媒体家数）；教育观察条目同样受禁用词、quote、sourceSpans、
+    URL 跨条复用等全部单条硬门槛约束。
+    """
+    errs = ctx.errs
+    if not isinstance(it, dict):
+        errs.append("%s 非对象" % tag)
+        return
+    extra = set(it) - ALLOWED_ITEM
+    if extra:
+        errs.append("%s 未知字段：%s" % (tag, ", ".join(sorted(extra))))
+    for k in ("title", "tags", "facts", "comment", "quote", "sources", "sourceSpans"):
+        if k not in it:
+            errs.append("%s 缺字段 %s" % (tag, k))
+
+    title = it.get("title", "")
+    if not (20 <= len(title) <= 35):
+        errs.append("%s title 需 20–35 字，实为 %d：%s" % (tag, len(title), title))
+    if aggregate:
+        if title in ctx.seen_titles:
+            errs.append("%s 标题重复：%s" % (tag, title))
+        ctx.seen_titles.add(title)
+
+    tags = it.get("tags", [])
+    if not isinstance(tags, list) or not tags:
+        errs.append("%s tags 为空" % tag)
+        tags = []
+    if aggregate and any(t in TAG_CLOSE for t in tags):
+        ctx.closes += 1
+    is_intl = "国际" in tags
+    if aggregate and is_intl:
+        ctx.foreign += 1
+
+    for field in ("facts", "comment", "quote"):
+        text = it.get(field, "")
+        for w in BAN_WORDS:
+            if w in text:
+                errs.append("%s %s 含元话语/禁用词「%s」" % (tag, field, w))
+        for c in CLICHE:
+            if c in text:
+                errs.append("%s %s 含套路短语「%s」" % (tag, field, c))
+
+    comment = it.get("comment", "")
+    if len(comment) > 260:
+        errs.append("%s comment %d 字 > 260（V4.4 一票否决）" % (tag, len(comment)))
+    for pat in DUAL_PATTERNS:
+        for m in pat.finditer(comment):
+            if aggregate:
+                ctx.dual_hits.append("%s「%s」" % (tag, m.group(0)))
+    quote = it.get("quote", "")
+    if quote and quote not in comment:
+        errs.append("%s quote 非 comment 逐字子串" % tag)
+    if quote and aggregate:
+        ctx.quote_ends.append((tag, quote[-1], quote.endswith("。")))
+
+    # sourceSpans 硬校验
+    facts = it.get("facts", "")
+    spans = it.get("sourceSpans", [])
+    sources = it.get("sources", [])
+    if not isinstance(spans, list) or not spans:
+        errs.append("%s 缺 sourceSpans（V4.5 一票否决）" % tag)
+    if not isinstance(sources, list) or not sources:
+        errs.append("%s 缺 sources" % tag)
+    used = set()
+    for si, sp in enumerate(spans if isinstance(spans, list) else []):
+        if not isinstance(sp, dict) or "after" not in sp or "sourceIndexes" not in sp:
+            errs.append("%s sourceSpans[%d] 结构错" % (tag, si))
+            continue
+        after = sp.get("after", "")
+        if facts.count(after) != 1:
+            errs.append("%s sourceSpans[%d].after 在 facts 中不唯一（出现 %d 次）" %
+                        (tag, si, facts.count(after)))
+        for idx in sp.get("sourceIndexes", []):
+            if not isinstance(idx, int) or not (0 <= idx < len(sources)):
+                errs.append("%s sourceSpans[%d] 下标 %r 越界" % (tag, si, idx))
+            else:
+                used.add(idx)
+    for idx in range(len(sources)):
+        if idx not in used:
+            errs.append("%s sources[%d] 未被任何 span 引用" % (tag, idx))
+
+    has_foreign = False
+    for idx, src in enumerate(sources):
+        if isinstance(src, dict):
+            nm = src.get("name", "")
+            if nm:
+                ctx.outlets.add(nm)
+                reprints = len(REPRINT_RE.findall(nm))
+                if reprints >= 2:
+                    ctx.warns.append("[WARN] %s sources[%d].name 出现 %d 次「经…转载」，建议精简合并：%s" %
+                                     (tag, idx, reprints, nm))
+                ctx.reprint_names[nm] = ctx.reprint_names.get(nm, 0) + 1
+            u = (src.get("url") or "").strip()
+            if u:
+                prev = ctx.url_owner.get(u)
+                if prev is not None and prev != tag:
+                    errs.append("%s 来源 URL 跨条复用（%s）：%s" % (tag, prev, u))
+                else:
+                    ctx.url_owner[u] = tag
+            # 国际条目须有境外原文来源之一
+            if is_intl and FOREIGN_SOURCE_RE.search(nm):
+                has_foreign = True
+        elif isinstance(src, str):
+            errs.append("%s sources[%d] 为字符串，新期次须 {name,url} 对象" % (tag, idx))
+    if is_intl and not has_foreign:
+        errs.append("%s 含国际标签但缺少境外原文来源" % tag)
+
+
+def check(path, warns=None):
+    ctx = CheckCtx()
     try:
         raw = open(path, encoding="utf-8").read()
     except FileNotFoundError:
         return ["文件不存在：%s" % path]
     # 禁止代码围栏
     if raw.strip().startswith("```"):
-        errs.append("输出含代码围栏，只接受裸 JSON")
-        return errs
+        ctx.errs.append("输出含代码围栏，只接受裸 JSON")
+        return ctx.errs
     try:
         d = json.loads(raw)
     except json.JSONDecodeError as ex:
@@ -47,16 +190,16 @@ def check(path):
     # 顶层字段
     extra = set(d) - ALLOWED_TOP
     if extra:
-        errs.append("顶层出现未知字段：%s" % ", ".join(sorted(extra)))
+        ctx.errs.append("顶层出现未知字段：%s" % ", ".join(sorted(extra)))
     for k in ("date", "issueNo", "subtitle", "lead", "items", "editorNote"):
         if k not in d:
-            errs.append("顶层缺字段：%s" % k)
+            ctx.errs.append("顶层缺字段：%s" % k)
 
     date = d.get("date", "")
     try:
         datetime.date.fromisoformat(date)
     except Exception:
-        errs.append("date 非 YYYY-MM-DD：%r" % date)
+        ctx.errs.append("date 非 YYYY-MM-DD：%r" % date)
 
     # issueNo = 与 2026-11-22 的自然日差 + 1，三位补零
     if date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
@@ -64,167 +207,79 @@ def check(path):
             days = (datetime.date.fromisoformat(date) - datetime.date(2026, 11, 22)).days
             expect = "%03d" % (days + 1)
             if d.get("issueNo") != expect:
-                errs.append("issueNo 应为 %s，实为 %r" % (expect, d.get("issueNo")))
+                ctx.errs.append("issueNo 应为 %s，实为 %r" % (expect, d.get("issueNo")))
         except Exception:
             pass
 
     # subtitle ≤24 字、单一主句、禁并列
     sub = d.get("subtitle", "")
     if len(sub) > 24:
-        errs.append("subtitle %d 字 > 24：%s" % (len(sub), sub))
+        ctx.errs.append("subtitle %d 字 > 24：%s" % (len(sub), sub))
     if re.search(r"[；;、]", sub):
-        errs.append("subtitle 含分号/顿号并列：%s" % sub)
+        ctx.errs.append("subtitle 含分号/顿号并列：%s" % sub)
 
     lead = d.get("lead", "")
     if not (20 <= len(lead) <= 50):
-        errs.append("lead 需 20–50 字，实为 %d 字" % len(lead))
+        ctx.errs.append("lead 需 20–50 字，实为 %d 字" % len(lead))
 
     items = d.get("items", [])
     if not isinstance(items, list) or len(items) != 10:
-        errs.append("items 必须恰好 10 条，实为 %s" % (len(items) if isinstance(items, list) else type(items)))
-
-    seen_titles = set()
-    closes = 0
-    foreign = 0
-    outlets = set()
-    url_owner = {}  # V4.6：同一 URL 不得跨条复用为不同事实的来源
-    dual_hits = []  # V4.7：对偶句命中
-    quote_ends = []  # V4.7：高亮金句末尾字符
-    for i, it in enumerate(items):
-        if not isinstance(it, dict):
-            errs.append("items[%d] 非对象" % i)
-            continue
-        tag = "items[%d]" % i
-        extra = set(it) - ALLOWED_ITEM
-        if extra:
-            errs.append("%s 未知字段：%s" % (tag, ", ".join(sorted(extra))))
-        for k in ("title", "tags", "facts", "comment", "quote", "sources", "sourceSpans"):
-            if k not in it:
-                errs.append("%s 缺字段 %s" % (tag, k))
-
-        title = it.get("title", "")
-        if not (20 <= len(title) <= 35):
-            errs.append("%s title 需 20–35 字，实为 %d：%s" % (tag, len(title), title))
-        if title in seen_titles:
-            errs.append("%s 标题重复：%s" % (tag, title))
-        seen_titles.add(title)
-
-        tags = it.get("tags", [])
-        if not isinstance(tags, list) or not tags:
-            errs.append("%s tags 为空" % tag)
-        else:
-            if any(t in TAG_CLOSE for t in tags):
-                closes += 1
-        if "国际" in tags:
-            foreign += 1
-
-        for field in ("facts", "comment", "quote"):
-            text = it.get(field, "")
-            for w in BAN_WORDS:
-                if w in text:
-                    errs.append("%s %s 含元话语/禁用词「%s」" % (tag, field, w))
-            for c in CLICHE:
-                if c in text:
-                    errs.append("%s %s 含套路短语「%s」" % (tag, field, c))
-
-        comment = it.get("comment", "")
-        if len(comment) > 260:
-            errs.append("%s comment %d 字 > 260（V4.4 一票否决）" % (tag, len(comment)))
-        for pat in DUAL_PATTERNS:
-            for m in pat.finditer(comment):
-                dual_hits.append("%s「%s」" % (tag, m.group(0)))
-        quote = it.get("quote", "")
-        if quote and quote not in comment:
-            errs.append("%s quote 非 comment 逐字子串" % tag)
-        if quote:
-            quote_ends.append((tag, quote[-1], quote.endswith("。")))
-
-        # sourceSpans 硬校验
-        facts = it.get("facts", "")
-        spans = it.get("sourceSpans", [])
-        sources = it.get("sources", [])
-        if not isinstance(spans, list) or not spans:
-            errs.append("%s 缺 sourceSpans（V4.5 一票否决）" % tag)
-        if not isinstance(sources, list) or not sources:
-            errs.append("%s 缺 sources" % tag)
-        used = set()
-        for si, sp in enumerate(spans if isinstance(spans, list) else []):
-            if not isinstance(sp, dict) or "after" not in sp or "sourceIndexes" not in sp:
-                errs.append("%s sourceSpans[%d] 结构错" % (tag, si))
-                continue
-            after = sp.get("after", "")
-            if facts.count(after) != 1:
-                errs.append("%s sourceSpans[%d].after 在 facts 中不唯一（出现 %d 次）" %
-                            (tag, si, facts.count(after)))
-            for idx in sp.get("sourceIndexes", []):
-                if not isinstance(idx, int) or not (0 <= idx < len(sources)):
-                    errs.append("%s sourceSpans[%d] 下标 %r 越界" % (tag, si, idx))
-                else:
-                    used.add(idx)
-        for idx in range(len(sources)):
-            if idx not in used:
-                errs.append("%s sources[%d] 未被任何 span 引用" % (tag, idx))
-            src = sources[idx]
-            if isinstance(src, dict):
-                nm = src.get("name", "")
-                if nm:
-                    outlets.add(nm)
-                u = (src.get("url") or "").strip()
-                if u:
-                    prev = url_owner.get(u)
-                    if prev is not None and prev != tag:
-                        errs.append("%s 来源 URL 跨条复用（%s）：%s" % (tag, prev, u))
-                    else:
-                        url_owner[u] = tag
-                # 国际条目须有境外原文来源之一
-                if "国际" in tags and re.search(r"路透|Reuters|AP|美联|FT|BBC|NYT|华尔街|日经|日本时报|CNA|联合早报|经济学人|彭博|Bloomberg", nm, re.I):
-                    foreign_check = True
-            elif isinstance(src, str):
-                errs.append("%s sources[%d] 为字符串，新期次须 {name,url} 对象" % (tag, idx))
+        ctx.errs.append("items 必须恰好 10 条，实为 %s" % (len(items) if isinstance(items, list) else type(items)))
+    for i, it in enumerate(items if isinstance(items, list) else []):
+        check_item(it, "items[%d]" % i, ctx, aggregate=True)
 
     # V4.7：AI 对偶句超标 / 高亮金句末尾标点不统一（拦截以便改稿重试）
-    if len(dual_hits) > 2:
-        errs.append("AI 对偶句超标：整期 comment 命中 %d 次（上限 2）：%s" %
-                    (len(dual_hits), "；".join(dual_hits[:5])))
-    if len(set(flag for _, _, flag in quote_ends)) > 1:
-        errs.append("高亮金句末尾标点不统一（须统一保留句号或统一不加）：%s" %
-                    "、".join("%s「%s」" % (t, ch) for t, ch, _ in quote_ends))
+    if len(ctx.dual_hits) > 2:
+        ctx.errs.append("AI 对偶句超标：整期 comment 命中 %d 次（上限 2）：%s" %
+                        (len(ctx.dual_hits), "；".join(ctx.dual_hits[:5])))
+    if len(set(flag for _, _, flag in ctx.quote_ends)) > 1:
+        ctx.errs.append("高亮金句末尾标点不统一（须统一保留句号或统一不加）：%s" %
+                        "、".join("%s「%s」" % (t, ch) for t, ch, _ in ctx.quote_ends))
 
-    if closes < 1:
-        errs.append("缺少「收尾」标签的第 10 条")
-    if foreign < 1:
-        errs.append("国际条目不足 1 条")
-    if len(outlets) < 3:
-        errs.append("全期不同来源媒体 < 3 家（实为 %d）" % len(outlets))
+    if ctx.closes < 1:
+        ctx.errs.append("缺少「收尾」标签的第 10 条")
+    if ctx.foreign < 1:
+        ctx.errs.append("国际条目不足 1 条")
+    if len(ctx.outlets) < 3:
+        ctx.errs.append("全期不同来源媒体 < 3 家（实为 %d）" % len(ctx.outlets))
 
-    # education（V4.5：条件触发，若存在则按正文模式）
+    # education（V4.5：条件触发，按正文模式；与正文 items 共用全部单条校验）
     edu = d.get("education")
     if edu is not None:
         if not isinstance(edu, dict):
-            errs.append("education 非对象")
+            ctx.errs.append("education 非对象")
         else:
             if "analysis" in edu:
-                errs.append("education 含 analysis（V4.5 新期次禁止）")
+                ctx.errs.append("education 含 analysis（V4.5 新期次禁止）")
             eitems = edu.get("items", [])
-            if not (1 <= len(eitems) <= 3):
-                errs.append("education.items 需 1–3 条，实为 %d" % len(eitems))
-            for i, it in enumerate(eitems):
-                for k in ("title", "tags", "facts", "comment", "quote", "sources", "sourceSpans"):
-                    if k not in it:
-                        errs.append("education.items[%d] 缺字段 %s（V4.5 按正文模式）" % (i, k))
+            if not isinstance(eitems, list) or not (1 <= len(eitems) <= 3):
+                ctx.errs.append("education.items 需 1–3 条，实为 %d" %
+                                (len(eitems) if isinstance(eitems, list) else -1))
+            for i, it in enumerate(eitems if isinstance(eitems, list) else []):
+                check_item(it, "education.items[%d]" % i, ctx, aggregate=True)
 
     note = d.get("editorNote", "")
     if not note or len(note) < 20:
-        errs.append("editorNote 缺失或过短")
+        ctx.errs.append("editorNote 缺失或过短")
 
-    return errs
+    # 同一来源名在全期反复带「经…转载」：仅提醒，不阻断
+    for nm, cnt in ctx.reprint_names.items():
+        if cnt >= 2 and REPRINT_RE.search(nm):
+            ctx.warns.append("[WARN] 重复转载来源名 ×%d，建议合并精简：%s" % (cnt, nm))
+
+    if warns is not None:
+        warns.extend(ctx.warns)
+    return ctx.errs
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print("用法: python3 validate.py <posts/YYYY-MM-DD.json>")
         sys.exit(2)
-    errors = check(sys.argv[1])
+    warns = []
+    errors = check(sys.argv[1], warns=warns)
+    for w in warns:
+        print(w)
     if errors:
         print("校验未通过（%d 项）：" % len(errors))
         for e in errors:

@@ -4,15 +4,15 @@
 
 ## 一句话原则
 
-> **规则只有一份，在 GitHub：由 `rules/manifest.json` 的 `file` 字段指向的现行规则文件（当前为 `rules/zaobao-prompt-V4.6.md`）。改它 = 改规则。除此之外没有第二份"有效规则"。**
+> **规则只有一份，在 GitHub：由 `rules/manifest.json` 的 `file` 字段指向的现行规则文件（当前为 `rules/zaobao-prompt-V4.7.md`）。改它 = 改规则。除此之外没有第二份"有效规则"。**
 
 - 对话里说"把规则改成 X"**不算改规则**——除非 GitHub 上的规则文件真的被改了。
 - 本地 `zaobao-rules/` 下的文件只是缓存副本，**只读**，在那里改不算数。
-- 动手前先读 `rules/manifest.json` 确认 `version` 与 `file`，不要凭记忆写死版本号（当前 V4.6，2026-12-19 第 029 期起生效）。
+- 动手前先读 `rules/manifest.json` 确认 `version` 与 `file`，不要凭记忆写死版本号（当前 V4.7，2026-12-28 第 037 期起生效）。
 
 ## 怎么改（任选其一，结果相同）
 
-修改前先读 `rules/manifest.json`，下面用 `<file>` 代表当前生效的规则文件名（示例：`zaobao-prompt-V4.6.md`）。
+修改前先读 `rules/manifest.json`，下面用 `<file>` 代表当前生效的规则文件名（示例：`zaobao-prompt-V4.7.md`）。
 
 ### 方式 A：GitHub 网页 / App（手机最方便）
 
@@ -63,7 +63,7 @@ GET https://zaobao.sdgzu.edu.kg/api/rules/current
 
 ## 版本升级
 
-新版本用新文件名 `rules/zaobao-prompt-V4.x.md`（依此类推），不要覆盖旧文件。manifest 会自动指向最新版本；云端生成任务每次读 manifest 取现行规则，不写死版本号。当前历史：V4.1–V4.5 保留在 `rules/`，V4.6 自 2026-12-19 第 029 期起生效。
+新版本用新文件名 `rules/zaobao-prompt-V4.x.md`（依此类推），不要覆盖旧文件。manifest 会自动指向最新版本；云端生成任务每次读 manifest 取现行规则，不写死版本号。当前历史：V4.1–V4.6 保留在 `rules/`，V4.7 自 2026-12-28 第 037 期起生效。
 
 ## 归档与检索
 
