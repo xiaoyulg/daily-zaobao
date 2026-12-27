@@ -1,17 +1,17 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-27T13:46:17+08:00",
+  "archivedAt": "2026-12-27T14:49:51+08:00",
   "ruleVersion": "V4.7",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 11,
+  "count": 12,
   "current": {
     "version": "V4.7",
-    "snapshot": "2026-12-27_1346_V4.7.md",
-    "sha256": "2fff9c92e5be70b73c287d57ea4a59d0b020084cbf7a13ab924e148ff1fe32c1",
-    "bytes": 67214,
-    "committedAt": "2026-12-27T13:46:17+08:00",
-    "commit": "ac5453cc"
+    "snapshot": "2026-12-27_1449_V4.7.md",
+    "sha256": "4fbdff32c4f27772b9f9859cf5a13762c7d497202d8a70f4c4a7c7afb0056024",
+    "bytes": 59781,
+    "committedAt": "2026-12-27T14:49:51+08:00",
+    "commit": "29eb1689"
   },
   "entries": [
     {
@@ -133,6 +133,17 @@
       "sha256": "2fff9c92e5be70b73c287d57ea4a59d0b020084cbf7a13ab924e148ff1fe32c1",
       "title": "V4.7 规则更新",
       "summary": "rules(V4.7): 整治AI对偶句/假吐槽 + 国际不强关联国内 + 算术核验 + PR审视 + 金句标点与信源精简；validate 增两项检查",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.7",
+      "snapshot": "2026-12-27_1449_V4.7.md",
+      "committedAt": "2026-12-27T14:49:51+08:00",
+      "commit": "29eb1689",
+      "bytes": 59781,
+      "sha256": "4fbdff32c4f27772b9f9859cf5a13762c7d497202d8a70f4c4a7c7afb0056024",
+      "title": "V4.7 规则更新",
+      "summary": "fix: 校验逻辑补全与规则瘦身（validate.py 国际源/教育观察/对偶正则/转载提醒；V4.7 剥离历史补丁、对齐 manifest 元数据）",
       "status": "current"
     }
   ]

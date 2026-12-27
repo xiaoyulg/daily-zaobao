@@ -6,7 +6,7 @@
   "bytes": 59781,
   "sha256": "4fbdff32c4f27772b9f9859cf5a13762c7d497202d8a70f4c4a7c7afb0056024",
   "effectiveFrom": "2026-12-28",
-  "updatedAt": "2026-12-27T14:48:32+08:00",
+  "updatedAt": "2026-12-27T14:49:51+08:00",
   "changelog": [
     "V4.7 瘦身（2026-12-27，不删任何现行硬规则）：将版本演变历史、第 033/014/003 期事故背景、补丁说明与已废止的 00–06 分层架构残留剥离至 `rules/ARCHIVE.md`；35 项质检、一票否决项、V4.7 五条硬约束全部原样保留，正文 67,214 B → 59781 B。同批修复 `cloud-gen/validate.py` 的国际源假校验、教育观察正文校验、对偶正则变体与转载精简提醒；修正本清单 title/effectiveFrom。",
     "新增「来源事实对应」硬规则（一票否决）：每个 sourceSpans 指向的报道必须实际包含该 after 片段对应的事实，禁止把别条新闻的来源跨条复用充当背书；来源名须标明媒体与记者/原创属性，不用笼统聚合名掩盖出处；质检清单增至 33 项",
@@ -31,8 +31,8 @@
       "version": "V4.7",
       "file": "zaobao-prompt-V4.7.md",
       "sha256": "4fbdff32c4f27772b9f9859cf5a13762c7d497202d8a70f4c4a7c7afb0056024",
-      "updatedAt": "2026-12-27T14:48:32+08:00",
-      "commit": "ac5453cc",
+      "updatedAt": "2026-12-27T14:49:51+08:00",
+      "commit": "29eb1689",
       "bytes": 59781
     },
     {
@@ -85,8 +85,8 @@
   "archive": {
     "index": "https://zaobao.sdgzu.edu.kg/rules/archive/index.json",
     "path": "rules/archive/",
-    "count": 11,
-    "latestSnapshot": "2026-12-27_1346_V4.7.md",
-    "archivedAt": "2026-12-27T13:46:17+08:00"
+    "count": 12,
+    "latestSnapshot": "2026-12-27_1449_V4.7.md",
+    "archivedAt": "2026-12-27T14:49:51+08:00"
   }
 }
