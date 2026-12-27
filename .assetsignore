@@ -9,7 +9,6 @@ README.md
 cloud-gen/
 zaobao-mail/
 zaobao-rules/
-rules/archive/
 rules/archive_rules.py
 rules/push_rule_update.py
 rules/sync_rules.py
