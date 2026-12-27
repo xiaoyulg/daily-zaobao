@@ -1,17 +1,17 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-20T15:12:45+08:00",
-  "ruleVersion": "V4.6",
+  "archivedAt": "2026-12-27T13:46:17+08:00",
+  "ruleVersion": "V4.7",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 10,
+  "count": 11,
   "current": {
-    "version": "V4.6",
-    "snapshot": "2026-12-19_1725_V4.6.md",
-    "sha256": "e48e42108df62abb36dc7e1347feecb625946d9e9c8d45727a174effd6c25b39",
-    "bytes": 61253,
-    "committedAt": "2026-12-19T17:25:21+08:00",
-    "commit": "b9ef5492"
+    "version": "V4.7",
+    "snapshot": "2026-12-27_1346_V4.7.md",
+    "sha256": "2fff9c92e5be70b73c287d57ea4a59d0b020084cbf7a13ab924e148ff1fe32c1",
+    "bytes": 67214,
+    "committedAt": "2026-12-27T13:46:17+08:00",
+    "commit": "ac5453cc"
   },
   "entries": [
     {
@@ -123,6 +123,17 @@
       "title": "V4.6 规则更新",
       "summary": "rules(V4.6): 新增来源事实对应硬规则；修正 028 期第 9 条信息源",
       "status": "superseded"
+    },
+    {
+      "version": "V4.7",
+      "snapshot": "2026-12-27_1346_V4.7.md",
+      "committedAt": "2026-12-27T13:46:17+08:00",
+      "commit": "ac5453cc",
+      "bytes": 67214,
+      "sha256": "2fff9c92e5be70b73c287d57ea4a59d0b020084cbf7a13ab924e148ff1fe32c1",
+      "title": "V4.7 规则更新",
+      "summary": "rules(V4.7): 整治AI对偶句/假吐槽 + 国际不强关联国内 + 算术核验 + PR审视 + 金句标点与信源精简；validate 增两项检查",
+      "status": "current"
     }
   ]
 }
