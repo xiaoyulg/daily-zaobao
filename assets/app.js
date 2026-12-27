@@ -213,9 +213,18 @@
     return out + linkifyFacts(raw.slice(pos), sources);
   }
 
+  // 单期 posts/<date>.json 走浏览器默认缓存，二次访问直接命中本地缓存；
+  // 总索引 posts/index.json 必须 no-store，保证每天新稿刷新即见。
   function loadJSON(url) {
-    return fetch(url, { cache: 'no-store' }).then(function (r) {
+    return fetch(url).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
+      return r.json();
+    });
+  }
+
+  function loadIndex() {
+    return fetch('posts/index.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' posts/index.json');
       return r.json();
     });
   }
@@ -305,7 +314,7 @@
     return html;
   }
 
-  function renderIssue(issue, index, views, comments, all) {
+  function renderIssue(issue, index, views, comments) {
     var date = issue.date;
     var dates = index.map(function (x) { return x.date || x; });
     var i = dates.indexOf(date);
@@ -432,7 +441,7 @@
     }).slice(0, 4);
     past.forEach(function (it) {
       var d = it.date || it;
-      var t = issueTitle(d, it, all);
+      var t = issueTitle(d, it);
       html += '<li><a href="#/' + esc(d) + '">';
       html += '<span class="a-title">' + esc(t) + '</span>';
       html += '<span class="a-views" data-date="' + esc(d) + '"></span>';
@@ -458,16 +467,9 @@
 
   var allIssuesCache = null;
 
-  // 期次标题的唯一来源：期次 JSON 的 subtitle；索引只作离线回退。
-  // 这样正文 H1、正文末尾「往期」与「往期归档」永远取同一行标题。
-  function issueTitle(date, entry, all) {
-    if (all && all.length) {
-      for (var i = 0; i < all.length; i++) {
-        if (all[i] && all[i].date === date) {
-          return all[i].subtitle || all[i].title || ('每日枣报 · ' + date);
-        }
-      }
-    }
+  // 期次标题的唯一来源：index.json 的极简元数据（title 逐字等于当期 subtitle）。
+  // 不遍历、不拉取历史单期 JSON，正文 H1、「往期」与「往期归档」取同一行标题。
+  function issueTitle(date, entry) {
     if (entry) {
       if (entry.subtitle) return entry.subtitle;
       if (entry.title) {
@@ -477,6 +479,19 @@
       if (entry.summary) return String(entry.summary).split(/[。！？]/)[0];
     }
     return '每日枣报 · ' + date;
+  }
+
+  // 正文渲染完成后再异步补齐阅读量/留言，只局部更新对应 DOM，不阻塞正文
+  function hydrateIssue(date) {
+    getViews(date).then(function (n) {
+      var el = document.querySelector('.issue-views b');
+      if (el) el.textContent = String(n || 0);
+    });
+    getComments(date).then(function (list) {
+      var wrap = document.querySelector('.comment-list-wrap');
+      if (wrap) wrap.innerHTML = renderCommentList(list);
+    });
+    fillPastViews(app);
   }
 
   function getAllIssues(manifest) {
@@ -1089,16 +1104,30 @@
     return html;
   }
 
-  function renderTagPage(tag, all) {
+  var PAGE_SIZE = 20;
+
+  function pagerHTML(page, pages, attr) {
+    if (pages <= 1) return '';
+    var out = '<div class="archive-pager" style="display:flex;gap:12px;align-items:center;justify-content:center;margin:20px 0;">';
+    if (page > 1) out += '<button type="button" ' + attr + '="' + (page - 1) + '">← 上一页</button>';
+    out += '<span class="muted">第 ' + page + ' / ' + pages + ' 页</span>';
+    if (page < pages) out += '<button type="button" ' + attr + '="' + (page + 1) + '">下一页 →</button>';
+    return out + '</div>';
+  }
+
+  function renderTagPage(tag, all, page) {
     var idx = buildTagIndex(all);
     var list = (idx.map[tag] || []).slice();
     var dates = {};
     list.forEach(function (r) { dates[r.date] = 1; });
+    var pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    page = Math.max(1, Math.min(page || 1, pages));
     var html = '<div class="archive-head"><h1>标签 · ' + esc(tag) + '</h1><p>' + list.length +
       ' 条新闻 · 横跨 ' + Object.keys(dates).length + ' 期</p></div>';
     html += '<p class="tag-back"><a href="/#/tags">← 返回标签网</a></p>';
     if (!list.length) return html + '<div class="empty">这个标签下暂时没有新闻。</div>';
-    list.forEach(function (r) {
+    html += pagerHTML(page, pages, 'data-tag-page');
+    list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).forEach(function (r) {
       html += '<section class="tag-result">';
       html += '<div class="tr-meta"><a href="#/' + esc(r.date) + '">' + esc(r.date) + '</a>';
       r.tags.forEach(function (t) {
@@ -1112,23 +1141,26 @@
       html += renderSources(r.sources);
       html += '</section>';
     });
-    return html;
+    return html + pagerHTML(page, pages, 'data-tag-page');
   }
 
-  function renderArchive(manifest, all) {
+  function renderArchive(manifest, page) {
     var issues = manifest.issues || [];
+    var pages = Math.max(1, Math.ceil(issues.length / PAGE_SIZE));
+    page = Math.max(1, Math.min(page || 1, pages));
     var html = '<div class="archive-head"><h1>往期归档</h1><p>共 ' + issues.length + ' 期 · 按时间倒序</p></div>';
     if (!issues.length) return emptyState();
+    html += pagerHTML(page, pages, 'data-archive-page');
     html += '<ul class="archive-list">';
-    issues.forEach(function (it) {
+    issues.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).forEach(function (it) {
       html += '<li><a href="#/' + esc(it.date) + '">';
       html += '<span class="a-date">' + esc(it.date) + '</span>';
-      html += '<span><span class="a-title">' + esc(issueTitle(it.date, it, all)) + '</span>' +
+      html += '<span><span class="a-title">' + esc(issueTitle(it.date, it)) + '</span>' +
         '<span class="a-views" data-date="' + esc(it.date) + '"></span></span>';
       html += '</a></li>';
     });
     html += '</ul>';
-    return html;
+    return html + pagerHTML(page, pages, 'data-archive-page');
   }
 
   function emptyState() {
@@ -1159,17 +1191,15 @@
 
     if (hash === 'archive') {
       document.title = '往期归档 · 每日枣报';
-      app.innerHTML = '<div class="loading">正在整理往期…</div>';
-      getAllIssues(manifest).then(function (all) {
-        app.innerHTML = renderArchive(manifest, all);
-        fillPastViews(app);
-      }).catch(showError);
+      app.innerHTML = renderArchive(manifest, 1);
+      fillPastViews(app);
       return;
     }
 
     if (hash === 'tags' || hash.indexOf('tag/') === 0) {
       app.innerHTML = '<div class="loading">正在整理标签网…</div>';
       getAllIssues(manifest).then(function (all) {
+        window.__zaobaoAll = all;
         if (hash === 'tags') {
           document.title = '标签网 · 每日枣报';
           var tagIdx = buildTagIndex(all);
@@ -1178,7 +1208,7 @@
         } else {
           var tag = hash.slice(4);
           document.title = '标签 ' + tag + ' · 每日枣报';
-          app.innerHTML = renderTagPage(tag, all);
+          app.innerHTML = renderTagPage(tag, all, 1);
         }
       }).catch(showError);
       return;
@@ -1199,11 +1229,9 @@
 
     loadJSON('posts/' + encodeURIComponent(date) + '.json')
       .then(function (issue) {
-        return Promise.all([getViews(date), getComments(date), getAllIssues(manifest)]).then(function (res) {
-          document.title = (issue.subtitle || issue.title || ('每日枣报 · ' + date)) + ' · 每日枣报';
-          app.innerHTML = renderIssue(issue, index, res[0], res[1], res[2]);
-          fillPastViews(app);
-        });
+        document.title = (issue.subtitle || issue.title || ('每日枣报 · ' + date)) + ' · 每日枣报';
+        app.innerHTML = renderIssue(issue, index, 0, []);
+        hydrateIssue(date);
       })
       .catch(function (e) {
         showError(e);
@@ -1281,8 +1309,24 @@
       });
   });
 
-  loadJSON('posts/index.json?t=' + Date.now())
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-archive-page],[data-tag-page]') : null;
+    if (!el) return;
+    var n = parseInt(el.getAttribute('data-archive-page') || el.getAttribute('data-tag-page'), 10);
+    if (isNaN(n)) return;
+    if (el.hasAttribute('data-archive-page') && window.__zaobaoManifest) {
+      app.innerHTML = renderArchive(window.__zaobaoManifest, n);
+      fillPastViews(app);
+    } else if (el.hasAttribute('data-tag-page') && window.__zaobaoAll) {
+      var tag = decodeURIComponent(location.hash.replace(/^#\/?tag\//, ''));
+      app.innerHTML = renderTagPage(tag, window.__zaobaoAll, n);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  loadIndex()
     .then(function (manifest) {
+      window.__zaobaoManifest = manifest;
       route(manifest);
       window.addEventListener('hashchange', function () { route(manifest); });
     })

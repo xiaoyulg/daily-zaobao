@@ -41,6 +41,6 @@
 把 JSON（无代码围栏、无注释）写到 `posts/<今天日期>.json`。然后运行 `python3 cloud-gen/validate.py posts/<今天日期>.json`。若报错，逐条修正后重跑，直到通过。校验不通过不得进入步骤 6。
 
 ## 步骤 6：更新索引
-读 `posts/index.json`，在 `issues` 头部插入一条 `{"date":"<今天>","title":"<本期 subtitle>","subtitle":"<本期 subtitle>"}`；同一天已存在则替换不重复；只保留最近 90 天；`updatedAt` 写步骤 0 取到的 T（真实时刻）。索引每个条目的 title 与 subtitle 必须逐字等于对应期次 JSON 的 subtitle；若发现线上已有条目不一致，一并按最新 subtitle 修正。用 json.tool 校验 index.json 合法。
+读 `posts/index.json`，在 `issues` 头部插入极简元数据一条 `{"date":"<今天>","issue":"<本期 issueNo，三位字符串>","title":"<本期 subtitle>","tags":["<本期 items 按出现频次排序的前 5 个去重标签>"]}`；每期只存这四个字段，绝不写入正文、facts、comment 或长摘要；同一天已存在则替换不重复；只保留最近 90 天；`updatedAt` 写步骤 0 取到的 T（真实时刻）。索引每个条目的 title 必须逐字等于对应期次 JSON 的 subtitle；若发现线上已有条目不一致，一并按最新 subtitle 修正。用 json.tool 校验 index.json 合法。
 
 完成后输出一行摘要：期号、subtitle、items 条数、境外来源家数、校验结果。不要在正文里输出整份 JSON。
