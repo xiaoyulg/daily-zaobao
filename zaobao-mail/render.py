@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """把一期枣报 JSON 渲染成邮件 HTML / 纯文本。"""
 import html
+import re
 import sys
 
 
+def safe_url(u):
+    s = str(u or '').strip()
+    return s if re.match(r'^https?://', s, re.I) else ''
+
+
 def e(s):
-    return html.escape(str(s), quote=False)
+    # quote=True：属性值中的引号也转义，防止 href/title 属性逃逸
+    return html.escape(str(s), quote=True)
 
 
 def mark_quote(text, quote):
@@ -53,7 +60,7 @@ def source_name(s):
 
 def source_url(s):
     if isinstance(s, dict):
-        return str(s.get("url") or "").strip()
+        return safe_url(s.get("url"))
     return ""
 
 

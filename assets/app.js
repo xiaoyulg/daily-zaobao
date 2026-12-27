@@ -3,6 +3,11 @@
 
   var app = document.getElementById('app');
 
+  function safeUrl(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -82,12 +87,12 @@
       var parts = sources.map(function (s) {
         if (s && typeof s === 'object') {
           var label = esc(s.name || s.title || s.url || '来源');
-          var u = s.url ? String(s.url) : null;
+          var u = s.url ? safeUrl(s.url) : '';
           return u
             ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" title="阅读原文：' + label + '">' + label + '</a>'
             : '<span>' + label + '</span>';
         }
-        var url = sourceURL(s);
+        var url = safeUrl(sourceURL(s));
         var text = esc(s);
         return url
           ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="查看来源：' + text + '">' + text + '</a>'
@@ -154,10 +159,11 @@
       var prev = m.index > 0 ? raw.charAt(m.index - 1) : '';
       var next = raw.charAt(m.index + alias.length) || '';
       var bounded = !ascii || (!/[A-Za-z0-9]/.test(prev) && !/[A-Za-z0-9]/.test(next));
-      if (target && bounded && !linked[alias]) {
+      var u = safeUrl(target);
+      if (u && bounded && !linked[alias]) {
         linked[alias] = 1;
         out += esc(raw.slice(last, m.index)) +
-          '<a class="src-inline" href="' + esc(target) + '" target="_blank" rel="noopener noreferrer" title="查看来源：' + esc(alias) + '">' + esc(alias) + '</a>';
+          '<a class="src-inline" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" title="查看来源：' + esc(alias) + '">' + esc(alias) + '</a>';
       } else {
         out += esc(raw.slice(last, m.index + alias.length));
       }
@@ -176,7 +182,7 @@
     (list || []).forEach(function (s) {
       if (!s) return;
       var name = esc(typeof s === 'string' ? s : (s.name || s.title || s.url || '来源'));
-      var url = (s && typeof s === 'object' && s.url) ? String(s.url) : null;
+      var url = (s && typeof s === 'object' && s.url) ? safeUrl(s.url) : '';
       valid.push(url
         ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + name + ' ↗</a>'
         : '<span>' + name + '</span>');
@@ -1172,7 +1178,7 @@
   }
 
   function emptyState() {
-    return '<div class="empty"><h2>首期还在准备中</h2><p>每天早上 8 点更新，稍后再来看看。</p></div>';
+    return '<div class="empty"><h2>首期还在准备中</h2><p>每天中午 12:00 前后更新，稍后再来看看。</p></div>';
   }
 
   function showError(err) {

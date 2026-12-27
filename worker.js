@@ -1,13 +1,60 @@
 // 每日枣报后端：浏览量、留言、管理后台。静态资源由 ASSETS binding 提供。
 
+var SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+};
+
 function json(data, status, headers) {
   return new Response(JSON.stringify(data), {
     status: status || 200,
     headers: Object.assign(
       { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      SEC_HEADERS,
       headers || {}
     )
   });
+}
+
+function withSecHeaders(res) {
+  var h = new Headers(res.headers);
+  Object.keys(SEC_HEADERS).forEach(function (k) { if (!h.has(k)) h.set(k, SEC_HEADERS[k]); });
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
+// 仅允许 http/https，阻断 javascript: / data: 等 URL 直入 href
+function safeUrl(u) {
+  var s = String(u == null ? '' : u).trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+}
+
+function clientIP(req) {
+  return req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For') || 'unknown';
+}
+
+async function rateLimit(kv, req, bucket, limit, ttl) {
+  var minute = Math.floor(Date.now() / 60000);
+  var k = 'rl:' + bucket + ':' + clientIP(req) + ':' + minute;
+  var used = parseInt(await kv.get(k) || '0', 10) || 0;
+  if (used >= limit) return true;
+  await kv.put(k, String(used + 1), { expirationTtl: ttl || 120 });
+  return false;
+}
+
+// 统一内部密钥：仅从 Cloudflare Worker Secrets 读取，仓库不存明文
+function subKey(env) {
+  return (env && (env.ZAOBAO_SUB_KEY || env.RULES_REFRESH_KEY || env.SUB_LIST_KEY)) || '';
+}
+
+async function hashPw(salt, pw) {
+  var enc = new TextEncoder();
+  var base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  var bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: enc.encode(salt), iterations: 120000, hash: 'SHA-256' }, base, 256);
+  return Array.from(new Uint8Array(bits)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
 }
 
 async function sha256(text) {
@@ -130,7 +177,8 @@ async function handleShare(req, env, url) {
 function srcLink(s) {
   if (s && typeof s === 'object') {
     var name = esc(s.name || s.title || s.url || '来源');
-    return s.url ? '<a href="' + esc(s.url) + '" rel="noopener noreferrer">' + name + '</a>' : name;
+    var u = safeUrl(s.url);
+    return u ? '<a href="' + esc(u) + '" rel="noopener noreferrer">' + name + '</a>' : name;
   }
   var nm = esc(String(s || '来源'));
   return '<a href="https://www.baidu.com/s?wd=' + encodeURIComponent(String(s || '')) + '" rel="noopener noreferrer">' + nm + '</a>';
@@ -164,7 +212,8 @@ function inlineSourceHTML(it, span) {
   for (var i = 0; i < picked.length; i++) {
     var url = (picked[i] && typeof picked[i] === 'object') ? picked[i].url : null;
     if (url) {
-      return '<a class="src-inl" href="' + esc(url) + '" title="' + esc(title) + '" rel="noopener noreferrer">' + label + '</a>';
+      var su = safeUrl(url);
+      if (su) return '<a class="src-inl" href="' + esc(su) + '" title="' + esc(title) + '" rel="noopener noreferrer">' + label + '</a>';
     }
   }
   return '<span class="src-inl" title="' + esc(title) + '">' + label + '</span>';
@@ -391,6 +440,7 @@ async function handleViews(req, env, url) {
   var date = (url.searchParams.get('date') || '').slice(0, 32);
   if (date !== 'manifesto' && !validDate(date)) return json({ error: 'bad date' }, 400);
 
+  if (await rateLimit(kv, req, 'views', 40, 120)) return json({ error: 'too many requests' }, 429);
   var vid = getCookie(req, 'zb_vid');
   var setCookie = '';
   if (!vid) {
@@ -413,6 +463,7 @@ async function handleViews(req, env, url) {
 async function handleRead(req, env, url) {
   var kv = env.ZAOBAO_KV;
   if (!kv) return json({ ok: false, degraded: true });
+  if (await rateLimit(kv, req, 'read', 30, 120)) return json({ ok: false, error: 'too many requests' }, 429);
   var body = await req.json().catch(function () { return {}; });
   if (!body || typeof body !== 'object') return json({ error: 'bad body' }, 400);
   var date = String(body.date || '').slice(0, 32);
@@ -460,6 +511,9 @@ async function handleLikes(req, env, url) {
     setCookie = 'zb_vid=' + vid + '; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax';
   }
 
+  if (req.method === 'POST' && await rateLimit(kv, req, 'likes', 30, 120)) {
+    return json({ error: 'too many requests' }, 429);
+  }
   var likedKey = 'like:' + date + ':' + vid;
   var countKey = 'likecount:' + date;
   var count = parseInt(await kv.get(countKey) || '0', 10) || 0;
@@ -504,6 +558,7 @@ async function handleComments(req, env, url) {
     return json({ list: Array.isArray(list) ? list : [] });
   }
   if (req.method === 'POST') {
+    if (await rateLimit(kv, req, 'comments', 8, 300)) return json({ error: 'too many requests' }, 429);
     var body = await req.json().catch(function () { return {}; });
     var name = String(body.name || '').trim().slice(0, 20) || '匿名读者';
     var text = String(body.text || '').trim().slice(0, 500);
@@ -520,9 +575,8 @@ async function handleComments(req, env, url) {
   return json({ error: 'method not allowed' }, 405);
 }
 
-// ============ 邮件订阅：邮箱存 KV，供每日 12:45 投递任务读取 ============
+// ============ 邮件订阅：邮箱存 KV；实际投递以 Cloudflare 已验证收件地址为准 ============
 var SUB_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-var SUB_LIST_KEY = '292930e38c35c1833331977875421058'; // 仅用于读取订阅列表的内部密钥
 
 async function handleSubscribe(req, env, url) {
   var kv = env.ZAOBAO_KV;
@@ -530,23 +584,8 @@ async function handleSubscribe(req, env, url) {
   var ip = req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For') || 'unknown';
   var path = url.pathname;
 
-  // 内部：读取全部订阅者（需密钥），供定时投递任务使用
-  if (path === '/api/subscribers' && req.method === 'GET') {
-    var key = req.headers.get('X-Sub-Key') || url.searchParams.get('key') || '';
-    if (key !== SUB_LIST_KEY) return json({ error: 'unauthorized' }, 401);
-    var keys = await listPrefix(kv, 'sub:');
-    var list = [];
-    for (var k = 0; k < keys.length; k++) {
-      var raw = await kv.get(keys[k]);
-      if (!raw) continue;
-      try {
-        var rec = JSON.parse(raw);
-        if (rec && rec.email) list.push({ email: rec.email, ts: rec.ts || '' });
-      } catch (e) {}
-    }
-    list.sort(function (a, b) { return (a.ts || '').localeCompare(b.ts || ''); });
-    return json({ ok: true, count: list.length, subscribers: list });
-  }
+  // 订阅邮箱只登记、不回显；实际投递以 Cloudflare Email Routing 的 verified 地址为准
+  if (path === '/api/subscribers') return json({ error: 'not found' }, 404);
 
   // 查询某个邮箱是否已订阅
   if (req.method === 'GET') {
@@ -578,7 +617,7 @@ async function handleSubscribe(req, env, url) {
     await kv.put(rateKey, String(used + 1), { expirationTtl: 86401 });
     return json({
       ok: true, subscribed: true,
-      message: existed ? '你已订阅，每天中午 12:45 见。' : '订阅成功！每天中午 12:45 见。'
+      message: '订阅已登记；仅完成 Cloudflare 邮箱验证的地址会收到每日枣报。'
     });
   }
   return json({ error: 'method not allowed' }, 405);
@@ -587,11 +626,10 @@ async function handleSubscribe(req, env, url) {
 // ============ 规则分发：GitHub 为准，Worker 缓存，供各端统一读取 ============
 var RULES_MANIFEST_URL = 'https://raw.githubusercontent.com/xiaoyulg/daily-zaobao/main/rules/manifest.json';
 var RULES_CACHE_KEY = 'rules:current';
-var RULES_REFRESH_KEY = '292930e38c35c1833331977875421058';
-var RULES_FILE_RE = /^zaobao-prompt-[A-Za-z0-9._-]+\.md$/;
+var RULES_FILE_RE = /^zaobao-prompt-V\d+\.\d+\.md$/;
 
 function rulesKey(env) {
-  return (env && env.RULES_REFRESH_KEY) || RULES_REFRESH_KEY;
+  return subKey(env);
 }
 
 function safeEqual(a, b) {
@@ -747,7 +785,7 @@ async function adminAuthed(req, kv) {
   var expected = await kv.get('admin:token');
   if (!expected) return false;
   var t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  return t === expected;
+  return safeEqual(t, expected);
 }
 
 async function listPrefix(kv, prefix) {
@@ -771,13 +809,17 @@ async function handleAdmin(req, env, url) {
   }
 
   if (path === '/api/admin/setup' && req.method === 'POST') {
+    var sk = subKey(env);
+    if (!sk || !safeEqual(req.headers.get('X-Setup-Token'), sk)) {
+      return json({ error: 'setup disabled' }, 403);
+    }
     if (await kv.get('admin:salt')) return json({ error: 'already setup' }, 409);
     var b1 = await req.json().catch(function () { return {}; });
     var pw = String(b1.password || '');
-    if (pw.length < 4) return json({ error: 'too short' }, 400);
+    if (pw.length < 12) return json({ error: 'password at least 12 chars' }, 400);
     var salt = crypto.randomUUID();
     await kv.put('admin:salt', salt);
-    await kv.put('admin:hash', await sha256(salt + pw));
+    await kv.put('admin:hash', await hashPw(salt, pw));
     return json({ ok: true });
   }
 
@@ -785,10 +827,14 @@ async function handleAdmin(req, env, url) {
     var salt2 = await kv.get('admin:salt');
     var hash = await kv.get('admin:hash');
     if (!salt2 || !hash) return json({ error: 'not setup' }, 400);
+    if (await rateLimit(kv, req, 'adminlogin', 5, 900)) {
+      return json({ error: 'too many attempts, retry later' }, 429);
+    }
     var b2 = await req.json().catch(function () { return {}; });
-    if (await sha256(salt2 + String(b2.password || '')) !== hash) {
+    if (!safeEqual(await hashPw(salt2, String(b2.password || '')), hash)) {
       return json({ error: 'wrong password' }, 401);
     }
+    await kv.delete('rl:adminlogin:' + clientIP(req) + ':' + Math.floor(Date.now() / 60000));
     var token = crypto.randomUUID();
     await kv.put('admin:token', token, { expirationTtl: 43200 });
     return json({ token: token });
@@ -869,12 +915,11 @@ async function handleAdmin(req, env, url) {
 //   历史出稿时间集中在 12:07–12:53，13:00 仍未出稿即判定异常，避免 12:30 误报。
 // 通知：Cloudflare Email Service 的 send_email 绑定（收件人固定为已验证的告警邮箱），
 //   不依赖 GitHub Actions 的 schedule（本仓库实测 0 次触发），也不需要任何 GitHub 令牌。
-// 手动验证：GET /api/monitor/check?key=<内部密钥>[&date=YYYY-MM-DD][&test=1][&dry=1]
+// 手动验证：GET /api/monitor/check（头 X-Sub-Key：<内部密钥>）[&date=YYYY-MM-DD][&test=1][&dry=1]
 var DEADMAN_TO = 'huzhou571@outlook.com';
 var DEADMAN_FROM = 'daily@zaobao.sdgzu.edu.kg';
 var DEADMAN_SUBJECT = '【告警】今日《每日枣报》13:00 仍未出稿';
 var DEADMAN_TEST_SUBJECT = '【测试】每日枣报 13:00 巡检告警（邮箱链路测试）';
-var DEADMAN_ADMIN_KEY = '292930e38c35c1833331977875421058';
 
 function bjToday() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
@@ -1044,8 +1089,8 @@ export default {
 
     // 防静默断更巡检：手动验证入口（需内部密钥；仅能发往绑定固定的告警邮箱）
     if (path === '/api/monitor/check') {
-      var mk = request.headers.get('X-Sub-Key') || url.searchParams.get('key') || '';
-      if (!safeEqual(mk, DEADMAN_ADMIN_KEY)) return json({ ok: false, error: 'unauthorized' }, 401);
+      var mk = request.headers.get('X-Sub-Key') || '';
+      if (!subKey(env) || !safeEqual(mk, subKey(env))) return json({ ok: false, error: 'unauthorized' }, 401);
       var mdate = String(url.searchParams.get('date') || '').slice(0, 10);
       if (mdate && !validDate(mdate)) return json({ ok: false, error: 'bad date' }, 400);
       return runDeadmanCheck(env, {
@@ -1101,7 +1146,10 @@ export default {
     }
     if (path.indexOf('/api/') === 0) return json({ error: 'not found' }, 404);
 
-    return env.ASSETS.fetch(request);
+    if (path === '/admin' || path === '/admin.html') {
+      request = new Request(new URL('/admin.html', url.origin).toString(), request);
+    }
+    return withSecHeaders(await env.ASSETS.fetch(request));
   },
 
   // 定时任务（Cloudflare Cron 按 UTC 执行；时间点见 wrangler.jsonc 的 triggers.crons）：

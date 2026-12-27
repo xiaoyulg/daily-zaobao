@@ -35,7 +35,7 @@
           '</svg>' +
         '</div>' +
         '<h2 id="subTitle">订阅每日枣报</h2>' +
-        '<p class="sub-lead">每天上午 9:00，当日枣报直达你的邮箱。<br>十条要闻、犀利枣评、本期金句，一封读完。</p>' +
+        '<p class="sub-lead">每天中午 12:00 前后，当日枣报直达你的邮箱。<br>十条要闻、犀利枣评、本期金句，一封读完。</p>' +
         '<form class="sub-form" id="subForm" novalidate>' +
           '<label class="sub-field">' +
             '<span class="sub-field-ico">' + leadingIcon() + '</span>' +
@@ -114,7 +114,7 @@
       .then(function (res) {
         if (res.ok && res.d && res.d.ok) {
           try { localStorage.setItem(LS_KEY, email); } catch (err) {}
-          setMsg(res.d.message || '订阅成功！每天上午 9:00 见。', 'ok');
+          setMsg(res.d.message || '订阅成功！每天中午 12:00 前后见。', 'ok');
           input.value = '';
         } else {
           setMsg((res.d && res.d.error) || '订阅失败，请稍后再试。', 'err');

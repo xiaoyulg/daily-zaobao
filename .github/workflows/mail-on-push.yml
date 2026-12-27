@@ -43,61 +43,98 @@ jobs:
 
       - name: 识别待投递期次
         id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DATE: ${{ inputs.date }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          TZ: Asia/Shanghai
         run: |
           set -e
-          D=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            D="${{ inputs.date }}"
+          DATES=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            D="$INPUT_DATE"
+            if [[ ! "$D" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "::error::日期格式须为 YYYY-MM-DD"
+              exit 1
+            fi
+            DATES="$D"
           else
-            BEFORE="${{ github.event.before }}"
+            BEFORE="$BEFORE_SHA"
             if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               BEFORE="HEAD~1"
             fi
-            D=$(git diff --name-status "$BEFORE" "${{ github.sha }}" \
+            DATES=$(git diff --name-status "$BEFORE" "$HEAD_SHA" \
               | awk '$1=="A" && $2 ~ /^posts\/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\.json$/ {print $2}' \
-              | sed -E 's#^posts/##; s#\.json$##' | head -1)
+              | sed -E 's#^posts/##; s#\.json$##' | sort -u)
+            # 仅自动投递当天新期次，避免补发/回溯旧期触发重复送达
+            TODAY=$(date +%F)
+            KEEP=""
+            for d in $DATES; do
+              if [ "$d" = "$TODAY" ]; then KEEP="${KEEP:+$KEEP }$d"; else
+                echo "::notice::跳过非当日新增期次 $d（不回溯重投；如需补投请手动 dispatch 并确认未投递过）"
+              fi
+            done
+            DATES="$KEEP"
           fi
-          if [ -z "$D" ] || [ ! -f "posts/$D.json" ]; then
-            echo "::notice::未发现新增期次文件，跳过邮件投递"
+          VALID=""
+          for d in $DATES; do
+            if [ -f "posts/$d.json" ]; then VALID="${VALID:+$VALID }$d"; fi
+          done
+          if [ -z "$VALID" ]; then
+            echo "::notice::未发现可投递的当日新增期次，跳过邮件投递"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
-            echo "date=$D" >> "$GITHUB_OUTPUT"
-            echo "待投递期次：$D"
+            echo "dates=$VALID" >> "$GITHUB_OUTPUT"
+            echo "待投递期次：$VALID"
           fi
 
       - name: 校验本期 JSON（现行规则闸门）
         if: steps.detect.outputs.skip != 'true'
+        env:
+          DATES: ${{ steps.detect.outputs.dates }}
         run: |
           set -e
-          D="${{ steps.detect.outputs.date }}"
-          python3 -m json.tool "posts/$D.json" > /dev/null
-          python3 cloud-gen/validate.py "posts/$D.json"
+          for D in $DATES; do
+            python3 -m json.tool "posts/$D.json" > /dev/null
+            python3 cloud-gen/validate.py "posts/$D.json"
+            # 预渲染一致性回归：仅告警，不阻断按时投递
+            python3 cloud-gen/check_prerender.py "posts/$D.json" || echo "::warning::预渲染与 app.js 一致性未通过（不阻断投递）"
+          done
 
       - name: 等待站点可读（新期次页面）
         if: steps.detect.outputs.skip != 'true' && !inputs.dry_run
+        env:
+          DATES: ${{ steps.detect.outputs.dates }}
         run: |
           set -e
-          D="${{ steps.detect.outputs.date }}"
-          for i in $(seq 1 18); do
-            code=$(curl -4 -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://zaobao.sdgzu.edu.kg/posts/$D.json?cb=$RANDOM" || true)
-            echo "第 $i 次探测站点 HTTP=$code"
-            if [ "$code" = "200" ]; then exit 0; fi
-            sleep 10
+          for D in $DATES; do
+            ok=0
+            for i in $(seq 1 18); do
+              code=$(curl -4 -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://zaobao.sdgzu.edu.kg/posts/$D.json?cb=$RANDOM" || true)
+              echo "$D 第 $i 次探测站点 HTTP=$code"
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              sleep 10
+            done
+            if [ "$ok" != "1" ]; then echo "::warning::站点 180 秒内未读到 $D，继续用 GitHub raw 取稿投递"; fi
           done
-          echo "::warning::站点 180 秒内未读到新期次，继续用 GitHub raw 取稿投递"
 
       - name: 邮件投递（仅 verified 订阅者）
         if: steps.detect.outputs.skip != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZAOBAO_SUB_KEY: ${{ secrets.ZAOBAO_SUB_KEY }}
+          DATES: ${{ steps.detect.outputs.dates }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -e
-          D="${{ steps.detect.outputs.date }}"
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "$DRY_RUN" = "true" ]; then
             echo "dry_run：只检查订阅者与验证状态，不发信"
             python3 zaobao-mail/deliver.py --check
           else
-            python3 cloud-gen/send_mail.py "$D"
+            for D in $DATES; do
+              echo "投递期次：$D"
+              python3 cloud-gen/send_mail.py "$D"
+            done
           fi

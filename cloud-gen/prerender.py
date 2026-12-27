@@ -69,6 +69,11 @@ HEART_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 POSTER_BTN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 18"/></svg>'
 
 
+def safe_url(u):
+    s = str(u or "").strip()
+    return s if re.match(r"^https?://", s, re.I) else ""
+
+
 def esc(s):
     return str("" if s is None else s).translate(ESC_TABLE)
 
@@ -168,10 +173,11 @@ def linkify_facts(facts, sources):
         prev = raw[m.start() - 1] if m.start() > 0 else ""
         nxt = raw[m.end()] if m.end() < len(raw) else ""
         bounded = (not ascii_alias) or (not re.search(r"[A-Za-z0-9]", prev) and not re.search(r"[A-Za-z0-9]", nxt))
-        if target and bounded and alias not in linked:
+        u = safe_url(target)
+        if u and bounded and alias not in linked:
             linked.add(alias)
             out.append(esc(raw[last:m.start()]))
-            out.append('<a class="src-inline" href="' + esc(target) +
+            out.append('<a class="src-inline" href="' + esc(u) +
                        '" target="_blank" rel="noopener noreferrer" title="查看来源：' + esc(alias) +
                        '">' + esc(alias) + '</a>')
         else:
@@ -194,7 +200,7 @@ def source_card_html(lst, key):
             name, url = esc(s), None
         else:
             name = esc(s.get("name") or s.get("title") or s.get("url") or "来源")
-            url = str(s["url"]) if s.get("url") else None
+            url = safe_url(s["url"]) if s.get("url") else None
         valid.append(('<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + name + ' ↗</a>')
                      if url else ('<span>' + name + '</span>'))
     if not valid:
@@ -294,7 +300,7 @@ def render_sources(sources, share_mini=""):
         for s in sources:
             if isinstance(s, dict):
                 label = esc(s.get("name") or s.get("title") or s.get("url") or "来源")
-                u = str(s["url"]) if s.get("url") else None
+                u = safe_url(s["url"]) if s.get("url") else None
                 parts.append(('<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" title="阅读原文：' +
                               label + '">' + label + '</a>') if u else ('<span>' + label + '</span>'))
             else:

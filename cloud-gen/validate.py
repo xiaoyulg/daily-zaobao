@@ -11,6 +11,7 @@ import json
 import re
 import sys
 import datetime
+from urllib.parse import urlparse
 
 BAN_WORDS = [
     "本次新增", "上一期", "本期", "重报", "账本", "事实节点", "质检",
@@ -44,6 +45,58 @@ FOREIGN_SOURCE_RE = re.compile(
     r"MIT科技评论|Verge|Nature|Science", re.I
 )
 REPRINT_RE = re.compile(r"经.{1,20}?转载")
+# 境外原文媒体主域（URL 域名须落在这些域名上，才算真正的境外原文链接）
+FOREIGN_HOSTS = (
+    "reuters.com", "apnews.com", "ft.com", "bbc.com", "bbc.co.uk",
+    "nytimes.com", "wsj.com", "nikkei.com", "japantimes.co.jp", "asia.nikkei.com",
+    "straitstimes.com", "zaobao.com.sg", "cna.sg", "channelnewsasia.com",
+    "economist.com", "bloomberg.com", "kyodonews.net", "afp.com", "yonhapnews.co.kr",
+    "dpa.de", "lemonde.fr", "theguardian.com", "telegraph.co.uk", "cnbc.com",
+    "politico.com", "politico.eu", "axios.com", "time.com", "washingtonpost.com",
+    "theatlantic.com", "spiegel.de", "scmp.com", "nature.com", "science.org",
+    "technologyreview.com", "theverge.com", "elpais.com", "nypost.com", "latimes.com",
+    "usatoday.com", "cbsnews.com", "nbcnews.com", "abcnews.go.com", "aljazeera.com",
+    "dw.com", "france24.com", "rferl.org", "carnegieendowment.org", "brookings.edu",
+    "imf.org", "worldbank.org", "wto.org", "oecd.org", "iea.org", "who.int",
+)
+# 常见国内转载/聚合站：即便来源名写外媒，URL 指向这些域名也不算境外原文
+DOMESTIC_HOSTS = (
+    "baidu.com", "qq.com", "weixin.qq.com", "sina.com.cn", "sina.com", "sohu.com",
+    "163.com", "126.com", "thepaper.cn", "jiemian.com", "caixin.com", "yicai.com",
+    "xinhuanet.com", "news.cn", "people.com.cn", "cctv.com", "cntv.cn",
+    "chinanews.com.cn", "cnr.cn", "gmw.cn", "chinadaily.com.cn", "globaltimes.cn",
+    "ifeng.com", "toutiao.com", "zhihu.com", "36kr.com", "huxiu.com", "guancha.cn",
+    "cls.cn", "stcn.com", "eastmoney.com", "hexun.com", "wallstreetcn.com",
+    "bjnews.com.cn",
+)
+
+
+def host_of(u):
+    try:
+        return (urlparse(u).hostname or "").lower()
+    except Exception:
+        return ""
+
+
+def is_foreign_original(src):
+    """境外原文判定：媒体名 + 境外原文域名双命中，且不含「经…转载」。"""
+    if not isinstance(src, dict):
+        return ""
+    nm = str(src.get("name") or "")
+    u = str(src.get("url") or "")
+    if REPRINT_RE.search(nm) or "转述" in nm or "编译" in nm:
+        return ""
+    m = FOREIGN_SOURCE_RE.search(nm)
+    if not m:
+        return ""
+    h = host_of(u)
+    if not h or any(h == d or h.endswith("." + d) for d in DOMESTIC_HOSTS):
+        return ""
+    if any(h == d or h.endswith("." + d) for d in FOREIGN_HOSTS):
+        return m.group(0).lower()
+    return ""
+
+
 # 标题中的海外主体信号：对齐规则 §2.2 第 2 条「涉海外条目须打『国际』标签」。
 # 仅作 [WARN] 提示、不阻断，避免「国内主体 + 海外去向」类条目被误杀。
 OVERSEAS_SIGNAL_RE = re.compile(
@@ -61,6 +114,8 @@ class CheckCtx:
         self.seen_titles = set()
         self.closes = 0
         self.foreign = 0
+        self.foreign_originals = 0
+        self.foreign_outlets = set()
         self.outlets = set()
         self.url_owner = {}  # 同一 URL 不得跨条复用为不同事实的来源
         self.dual_hits = []  # 对偶句命中
@@ -168,14 +223,18 @@ def check_item(it, tag, ctx, aggregate=True):
                 ctx.reprint_names[nm] = ctx.reprint_names.get(nm, 0) + 1
             u = (src.get("url") or "").strip()
             if u:
+                if not re.match(r"^https?://", u, re.I):
+                    errs.append("%s sources[%d].url 非 http/https：%s" % (tag, idx, u))
                 prev = ctx.url_owner.get(u)
                 if prev is not None and prev != tag:
                     errs.append("%s 来源 URL 跨条复用（%s）：%s" % (tag, prev, u))
                 else:
                     ctx.url_owner[u] = tag
-            # 国际条目须有境外原文来源之一
-            if is_intl and FOREIGN_SOURCE_RE.search(nm):
+            foutlet = is_foreign_original(src)
+            if foutlet:
                 has_foreign = True
+                ctx.foreign_originals += 1
+                ctx.foreign_outlets.add(foutlet)
         elif isinstance(src, str):
             errs.append("%s sources[%d] 为字符串，新期次须 {name,url} 对象" % (tag, idx))
     if is_intl and not has_foreign:
@@ -252,6 +311,11 @@ def check(path, warns=None):
         ctx.errs.append("国际条目不足 1 条")
     if len(ctx.outlets) < 3:
         ctx.errs.append("全期不同来源媒体 < 3 家（实为 %d）" % len(ctx.outlets))
+    # 规则 §2.2：境外原文 ≥3 条且 ≥3 家境外媒体；付费墙转述/国内转载不计入
+    if ctx.foreign_originals < 3:
+        ctx.errs.append("全期境外原文来源不足 3 条（实为 %d，国内转载/经…转载不计入）" % ctx.foreign_originals)
+    if len(ctx.foreign_outlets) < 3:
+        ctx.errs.append("全期境外原文媒体不足 3 家（实为 %d）" % len(ctx.foreign_outlets))
 
     # education（V4.5：条件触发，按正文模式；与正文 items 共用全部单条校验）
     edu = d.get("education")

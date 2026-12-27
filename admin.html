@@ -59,7 +59,9 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
 
   <div id="setupView" class="card hidden">
     <h2>首次设置管理员密码</h2>
-    <label for="setupPw">设置密码（至少 4 位）</label>
+    <label for="setupToken">初始化令牌（Cloudflare Worker Secret：ZAOBAO_SUB_KEY）</label>
+    <input type="password" id="setupToken" autocomplete="off">
+    <label for="setupPw">设置密码（至少 12 位）</label>
     <input type="password" id="setupPw" autocomplete="new-password">
     <label for="setupPw2">再输入一次</label>
     <input type="password" id="setupPw2" autocomplete="new-password">
@@ -139,10 +141,13 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
     var p1 = document.getElementById('setupPw').value;
     var p2 = document.getElementById('setupPw2').value;
     var msg = document.getElementById('setupMsg');
-    if (p1.length < 4) { msg.textContent = '密码至少 4 位'; return; }
+    var setupToken = document.getElementById('setupToken').value.trim();
+    if (!setupToken) { msg.textContent = '请填写初始化令牌'; return; }
+    if (p1.length < 12) { msg.textContent = '密码至少 12 位'; return; }
     if (p1 !== p2) { msg.textContent = '两次输入不一致'; return; }
     req('api/admin/setup', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Setup-Token': setupToken },
       body: JSON.stringify({ password: p1 })
     }).then(function (res) {
       if (res.ok) { msg.textContent = '设置成功，请登录'; show('loginView'); }

@@ -41,10 +41,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZAOBAO_ALERT_TO: huzhou571@outlook.com
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_TEST: ${{ inputs.test_alert }}
           TZ: Asia/Shanghai
         run: |
           set -euo pipefail
           ARGS=()
-          if [ -n "${{ inputs.date }}" ]; then ARGS+=(--date "${{ inputs.date }}"); fi
-          if [ "${{ inputs.test_alert }}" = "true" ]; then ARGS+=(--test-alert); fi
+          if [ -n "$INPUT_DATE" ]; then
+            [[ "$INPUT_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::日期格式须为 YYYY-MM-DD"; exit 1; }
+            ARGS+=(--date "$INPUT_DATE")
+          fi
+          if [ "$INPUT_TEST" = "true" ]; then ARGS+=(--test-alert); fi
           python3 cloud-gen/check_daily.py "${ARGS[@]}"

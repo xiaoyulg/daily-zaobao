@@ -45,7 +45,7 @@ python3 deliver.py --self-update
 | 键 | 必填 | 说明 |
 |---|---|---|
 | `ZAOBAO_SUB_KEY` | 是 | 站点 `/api/subscribers` 的 `X-Sub-Key` |
-| `CLOUDFLARE_API_TOKEN` | 跨端时推荐 | 需 `Email Sending:Write`、`Email Routing:Read`（`--ensure` 还需 Write） |
+| `CLOUDFLARE_API_TOKEN` | 跨端时推荐 | 需 `Email Sending:Edit`、`Email Routing:Read` |
 | `ZAOBAO_ACCOUNT_ID` | 否 | 默认已内置 |
 | `ZAOBAO_SITE` | 否 | 默认 `https://zaobao.sdgzu.edu.kg` |
 | `ZAOBAO_REPLY_TO` | 否 | 默认 `zaobao@sdgzu.edu.kg`，需在 Email Routing 里有转发规则 |
@@ -62,7 +62,6 @@ python3 deliver.py --self-update
 python3 deliver.py --date 2026-12-04            # 正常投递
 python3 deliver.py --date 2026-12-04 --dry-run  # 渲染但不发送
 python3 deliver.py --check                      # 看订阅者与收件人验证状态
-python3 deliver.py --date 2026-12-04 --ensure   # 先把收件人加入验证名单，再投递
 python3 deliver.py --date 2026-12-04 --only a@b.com   # 只补发某一位
 python3 deliver.py --self-update                # 从仓库同步最新脚本
 ```
@@ -79,7 +78,7 @@ python3 deliver.py --self-update                # 从仓库同步最新脚本
 
 **1. Workers Free 只能发给已验证收件地址**
 
-未验证的地址会返回 `10208 recipient_plan_restricted`。用 `--ensure` 会把地址加入
+未验证的地址会返回 `10208 recipient_plan_restricted`（按 2026-12-14 政策视同未订阅，不补发验证信、不推送、不重试）。历史上 `--ensure` 会把地址加入
 Cloudflare Email Routing 的 destination addresses，Cloudflare 会给该邮箱发一封验证信，
 **必须本人点击**后才生效。升级 Workers Paid（$5/月）可解除该限制。
 

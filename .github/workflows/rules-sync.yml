@@ -33,11 +33,13 @@ jobs:
           changed = subprocess.check_output(
               ['git', 'diff-tree', '--no-commit-id', '--name-only', '-r', os.environ['GITHUB_SHA']],
               text=True).splitlines()
-          files = [f for f in changed if re.match(r'^rules/zaobao-prompt-.*\.md$', f)]
+          files = [f for f in changed if re.match(r'^rules/zaobao-prompt-V\d+\.\d+\.md$', f)]
           if not files:
-              # workflow_dispatch 时取 rules/ 下最新的提示词文件
-              allf = glob.glob('rules/zaobao-prompt-*.md')
-              files = [max(allf)] if allf else []
+              # workflow_dispatch 时取正式版本号最高的提示词文件（排除 -draft/-test 等）
+              allf = [f for f in glob.glob('rules/zaobao-prompt-V*.*.md')
+                      if re.match(r'^rules/zaobao-prompt-V\d+\.\d+\.md$', f)]
+              allf.sort(key=lambda f: [int(x) for x in re.search(r'V(\d+)\.(\d+)', f).groups()])
+              files = [allf[-1]] if allf else []
           if not files:
               raise SystemExit('未找到规则文件')
 
@@ -115,12 +117,18 @@ jobs:
           fi
 
       - name: 通知 Cloudflare 刷新规则缓存
+        env:
+          RULES_REFRESH_KEY: ${{ secrets.ZAOBAO_SUB_KEY }}
+          WANT: ${{ steps.rules.outputs.sha256 }}
+          VERSION: ${{ steps.rules.outputs.version }}
         run: |
-          KEY="${{ secrets.RULES_REFRESH_KEY }}"
-          if [ -z "$KEY" ]; then KEY="292930e38c35c1833331977875421058"; fi
-          WANT="${{ steps.rules.outputs.sha256 }}"
+          KEY="$RULES_REFRESH_KEY"
+          if [ -z "$KEY" ]; then
+            echo "::warning::未配置 ZAOBAO_SUB_KEY，跳过主动刷新；规则仍会按读取自愈机制换版。"
+            exit 0
+          fi
           BASE="https://zaobao.sdgzu.edu.kg"
-          echo "目标版本 ${{ steps.rules.outputs.version }} ($WANT)"
+          echo "目标版本 $VERSION ($WANT)"
 
           # 判断响应是不是 Cloudflare 托管挑战页（Actions 出口 IP 常被 bot 防护拦截）
           is_challenge() {

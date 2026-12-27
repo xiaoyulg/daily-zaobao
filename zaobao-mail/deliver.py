@@ -5,7 +5,6 @@
   python3 deliver.py --date 2026-12-04             # 投递指定日期
   python3 deliver.py --date 2026-12-04 --dry-run   # 只渲染不发送
   python3 deliver.py --check                       # 只看订阅者与收件人验证状态
-  python3 deliver.py --date 2026-12-04 --ensure    # 先补建收件人验证再投递
   python3 deliver.py --self-update                 # 从 GitHub 同步最新脚本
 
 鉴权优先级：
@@ -15,6 +14,7 @@
 配置见 ./README.md；密钥放 ~/.config/zaobao/mail.env，不入仓库。
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -188,11 +188,15 @@ def get_json(url, headers=None, timeout=30, retries=3):
 
 # ---------- 业务 ----------
 def subscribers():
-    if not SUB_KEY:
-        raise SystemExit("缺少订阅密钥 ZAOBAO_SUB_KEY，请在 %s 中写入一行：\n"
-                         "  ZAOBAO_SUB_KEY=<订阅接口密钥>" % CONF_FILE)
-    d = get_json(SITE + "/api/subscribers", {"X-Sub-Key": SUB_KEY})
-    return d.get("subscribers", [])
+    """投递对象＝Cloudflare Email Routing 的 verified 收件地址。
+
+    2026-12-14 起未验证地址一律视同未订阅：不补发验证信、不推送、不重试。
+    不再读取站点订阅列表，避免暴露订阅者邮箱或产生双轨口径。
+    """
+    cur, err = destinations()
+    if cur is None:
+        raise SystemExit("读取 Cloudflare 已验证收件地址失败：%s" % err)
+    return [{"email": addr, "ts": ""} for addr, st in sorted(cur.items()) if st == "verified"]
 
 
 def issue(date):
@@ -212,19 +216,6 @@ def destinations():
     if not d.get("success"):
         return None, d.get("errors")
     return {a["email"].lower(): a.get("status", "") for a in d.get("result", [])}, None
-
-
-def ensure_destination(email):
-    """把收件人加入 Cloudflare 已验证收件地址（免费方案发信的前提）。"""
-    cur, err = destinations()
-    if cur is None:
-        return "unknown", err
-    if email.lower() in cur:
-        return cur[email.lower()], None
-    code, d = api("POST", "/accounts/%s/email/routing/addresses" % ACCOUNT_ID, {"email": email})
-    if d.get("success"):
-        return "pending", None
-    return "error", d.get("errors")
 
 
 def send_one(email, subject, html, text):
@@ -251,9 +242,14 @@ def send_one(email, subject, html, text):
             "error": errs[0].get("message") if errs else "unknown"}
 
 
-def self_update():
-    """从 GitHub 拉取最新 render.py / deliver.py，语法校验通过后原子替换。
+def git_blob_sha(data):
+    return hashlib.sha1(("blob %d\0" % len(data)).encode() + data).hexdigest()
 
+
+def self_update():
+    """从 GitHub 拉取最新 render.py / deliver.py，核对官方 blob SHA + 语法校验后原子替换。
+
+    SHA 来自 GitHub API 的 contents/<file>.sha，可阻断代理/中间人篡改。
     这样手机、另一台电脑、云端任务等任何客户端只要跑一次 --self-update，
     就与仓库版本一致，不需要手工拷贝文件。
     """
@@ -269,6 +265,18 @@ def self_update():
                 data = r.read()
         except Exception as ex:
             print(" ✗ %s 下载失败：%s" % (name, ex))
+            continue
+        try:
+            meta_url = ("https://api.github.com/repos/xiaoyulg/daily-zaobao/contents/"
+                        "zaobao-mail/" + name + "?ref=main")
+            mreq = urllib.request.Request(meta_url, headers={"User-Agent": "zaobao-deliver/1.0"})
+            with urllib.request.urlopen(mreq, timeout=30) as mr:
+                expected_sha = json.loads(mr.read().decode()).get("sha", "")
+            if not expected_sha or git_blob_sha(data) != expected_sha:
+                print(" ✗ %s SHA 校验不通过，已跳过（保留旧版）" % name)
+                continue
+        except Exception as ex:
+            print(" ✗ %s 无法核验官方 SHA，已跳过（保留旧版）：%s" % (name, ex))
             continue
         try:
             ast.parse(data.decode("utf-8"))
@@ -298,12 +306,16 @@ def self_update():
     return changed
 
 
+def mask_email(s):
+    """日志/公开输出只保留短哈希前缀，不打印邮箱地址。"""
+    return "addr#" + hashlib.sha256(str(s).encode("utf-8")).hexdigest()[:8]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--ensure", action="store_true")
     ap.add_argument("--self-update", action="store_true", help="从 GitHub 拉取最新脚本")
     ap.add_argument("--only", action="append", default=[])
     a = ap.parse_args()
@@ -313,7 +325,7 @@ def main():
         return
 
     subs = subscribers()
-    print("订阅者 %d 人：%s" % (len(subs), ", ".join(s["email"] for s in subs)))
+    print("订阅者 %d 人（地址已脱敏）" % len(subs))
 
     if a.check:
         if not subs:
@@ -324,7 +336,7 @@ def main():
             print("读取收件人验证状态失败：", err)
         else:
             for s in subs:
-                print(" -", s["email"], "->", cur.get(s["email"].lower(), "未验证"))
+                print(" -", mask_email(s["email"]), "->", cur.get(s["email"].lower(), "未验证"))
         return
 
     if not a.date:
@@ -341,19 +353,16 @@ def main():
 
     results = []
     for email in targets:
-        if a.ensure:
-            st, err = ensure_destination(email)
-            print(" - 收件人 %s 状态：%s" % (email, st if not err else "错误 %s" % err))
         if a.dry_run:
             continue
         r = send_one(email, subject, html, text)
-        r["email"] = email
+        r["email"] = mask_email(email)
         results.append(r)
         if r["ok"]:
             print(" ✓ %s 已提交 message_id=%s delivered=%s queued=%s"
-                  % (email, r["message_id"], r["delivered"], r["queued"]))
+                  % (r["email"], r["message_id"], r["delivered"], r["queued"]))
         else:
-            print(" ✗ %s 失败 code=%s %s" % (email, r.get("code"), r.get("error")))
+            print(" ✗ %s 失败 code=%s %s" % (r["email"], r.get("code"), r.get("error")))
 
     if results:
         out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
