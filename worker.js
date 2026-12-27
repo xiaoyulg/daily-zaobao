@@ -1101,6 +1101,18 @@ export default {
     }
     if (path.indexOf('/api/') === 0) return json({ error: 'not found' }, 404);
 
+    // 单期历史稿件允许浏览器本地缓存（二次访问不发条件请求）；
+    // 总索引 posts/index.json 保持 must-revalidate，配合前端 no-store 确保新稿刷新即见。
+    if (/^\/posts\/\d{4}-\d{2}-\d{2}\.json$/.test(path)) {
+      var postRes = await env.ASSETS.fetch(request);
+      if (postRes.ok) {
+        var postHeaders = new Headers(postRes.headers);
+        postHeaders.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+        return new Response(postRes.body, { status: postRes.status, headers: postHeaders });
+      }
+      return postRes;
+    }
+
     return env.ASSETS.fetch(request);
   },
 
