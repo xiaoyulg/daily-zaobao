@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-27 13:10（北京时间）
+> 最近更新：2026-12-27 13:20（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论（当前有效）
@@ -15,7 +15,7 @@
 4. **手动/备份巡检**：`.github/workflows/check-daily-zaobao.yml` 已去掉 `schedule`，仅 `workflow_dispatch`（`date` / `test_alert`），复用 `cloud-gen/check_daily.py`；避免与 Worker 告警重复发信。
 5. **已弃用**：GitHub Actions `schedule`（本仓库实测 0 次触发）、Copilot CLI 生成（Free 额度有限，仅备选）、本机任务 `c906bb32`（保持 PAUSED，勿恢复）。
 
-## 当前状态（截至 2026-12-27 13:10 北京）
+## 当前状态（截至 2026-12-27 13:20 北京）
 
 - **2026-12-21 首次真实定时全链路成功（关机状态，不依赖本机）**：`cloud:15846495` 12:00 自动触发，12:16:42 提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过，`issueNo=030`）→ Cloudflare Workers Builds 自动部署（站点 `/posts/2026-12-21.json` 200）→ push 触发 `mail-on-push.yml` run `50726924382` success，12:19:59 投递唯一 verified `huzhou571@outlook.com`（queued，message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）→ 13:00 Worker 巡检当天已上线、`/api/monitor/check?dry=1` 返回 `silent`，无告警。
 - 投递工作流「等待站点可读」步骤 180 秒内未探到 200，按设计回退 GitHub raw 取稿投递；原因是 Actions 出口 IP 访问站点遇 Bot Fight 挑战（既有已知项，不影响投递）。
@@ -45,6 +45,10 @@
 ---
 
 ## 历史更新记录（按时间追加，仅供追溯）
+
+## 12-27 13:20 更新（单条新闻分享长图）
+- commit `bcfdfdb6e477`：assets/app.js、assets/style.css 新增单条新闻「分享图」按钮（每条来源行右端）与原生 Canvas 2D 按需绘制 1080px 自适应竖图（报头+期数日期、编号标签、标题、正文、枣评卡片、高亮金句、来源+品牌落款+纯文字网址，无二维码）；toDataURL 转 img 全屏预览，支持遮罩/× 关闭与「下载图片」。零外部依赖，cloud:15846495、数据结构、首屏逻辑均未动。
+- 线上实测（Chrome 无缓存）：首屏仍仅 2 个 posts/*.json 请求；第 1 条生成 1080×1704 PNG、第 10 条 1080×1648 PNG，提示语/下载名/关闭方式全通过，JS 错误 0。
 
 ## 12-27 13:10 更新（首页架构重构，期数无关 O(1) 首屏）
 - commit `e3531add`：assets/app.js 移除首屏 `getAllIssues` 阻塞；首屏仅 2 个 posts/*.json 请求（index.json + 最新一期），正文拿到即渲染；阅读量/评论异步局部回填；往期 4 条标题直读 index.json；归档按 20 期分页、标签页按 20 条分页；posts/<date>.json 去掉 `cache: 'no-store'` 用默认缓存，index.json 保留 no-store。index.html 移除误固化的过期 Cloudflare 挑战脚本。
