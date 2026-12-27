@@ -16,7 +16,7 @@ BAN_WORDS = [
     "本次新增", "上一期", "本期", "重报", "账本", "事实节点", "质检",
     "rule", "prompt", "作为主编", "写给读者",
 ]
-# V4.4 明令 0 命中的套路短语
+# 明令 0 命中的套路短语
 CLICHE = [
     "值得记住", "更值得记", "真正值得", "同一件事", "有意思的是",
     "真正值得注意的是", "从来不是", "的其实是", "这条新闻", "记一笔",
@@ -44,6 +44,13 @@ FOREIGN_SOURCE_RE = re.compile(
     r"MIT科技评论|Verge|Nature|Science", re.I
 )
 REPRINT_RE = re.compile(r"经.{1,20}?转载")
+# 标题中的海外主体信号：对齐规则 §2.2 第 2 条「涉海外条目须打『国际』标签」。
+# 仅作 [WARN] 提示、不阻断，避免「国内主体 + 海外去向」类条目被误杀。
+OVERSEAS_SIGNAL_RE = re.compile(
+    r"美国|白宫|美联储|欧盟|欧洲央行|英国|日本|韩国|德国|法国|俄罗斯|克里姆林宫|"
+    r"印度|澳大利亚|加拿大|巴西|中东局势|中东冲突|中东国家|中东地区|以色列|乌克兰|北约|联合国|WTO|IMF|OPEC|"
+    r"海外市场|跨国事件|国际油价|国际货币|境外|地缘政治", re.I
+)
 
 
 class CheckCtx:
@@ -96,6 +103,9 @@ def check_item(it, tag, ctx, aggregate=True):
     is_intl = "国际" in tags
     if aggregate and is_intl:
         ctx.foreign += 1
+    elif aggregate and OVERSEAS_SIGNAL_RE.search(it.get("title", "")):
+        ctx.warns.append("[WARN] %s 标题含海外主体但无「国际」标签，请核对是否需外文原文源：%s" %
+                         (tag, it.get("title", "")))
 
     for field in ("facts", "comment", "quote"):
         text = it.get(field, "")
@@ -108,7 +118,7 @@ def check_item(it, tag, ctx, aggregate=True):
 
     comment = it.get("comment", "")
     if len(comment) > 260:
-        errs.append("%s comment %d 字 > 260（V4.4 一票否决）" % (tag, len(comment)))
+        errs.append("%s comment %d 字 > 260（一票否决）" % (tag, len(comment)))
     for pat in DUAL_PATTERNS:
         for m in pat.finditer(comment):
             if aggregate:
@@ -124,7 +134,7 @@ def check_item(it, tag, ctx, aggregate=True):
     spans = it.get("sourceSpans", [])
     sources = it.get("sources", [])
     if not isinstance(spans, list) or not spans:
-        errs.append("%s 缺 sourceSpans（V4.5 一票否决）" % tag)
+        errs.append("%s 缺 sourceSpans（一票否决）" % tag)
     if not isinstance(sources, list) or not sources:
         errs.append("%s 缺 sources" % tag)
     used = set()
@@ -250,7 +260,7 @@ def check(path, warns=None):
             ctx.errs.append("education 非对象")
         else:
             if "analysis" in edu:
-                ctx.errs.append("education 含 analysis（V4.5 新期次禁止）")
+                ctx.errs.append("education 含 analysis（新期次禁止）")
             eitems = edu.get("items", [])
             if not isinstance(eitems, list) or not (1 <= len(eitems) <= 3):
                 ctx.errs.append("education.items 需 1–3 条，实为 %d" %

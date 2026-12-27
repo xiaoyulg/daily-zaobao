@@ -175,3 +175,8 @@
 - `cloud-gen/prerender.py`（新增，纯标准库）：从 `posts/<D>.json` + `posts/index.json` 复刻 `assets/app.js` 的 `renderIssue()` 生成同构 HTML，精准替换锚点之间内容；与 Node 执行线上 `renderIssue()` 的输出逐字节比对一致（84,595 B）；无锚点/异常仅打印 `[WARN]` 并返回非 0，可重复执行幂等。
 - `assets/app.js`：默认入口检测 `article.issue[data-prerender-date]`，与 `index.json` 最新期一致则原地保留静态 DOM、异步回填 `getViews`/`getComments` 与往期阅读量（不再先清空重绘）；若索引有更新期次则走常规渲染无缝替换；分享图点击在预渲染模式下按需 `loadJSON` 当期数据后绘制。「往期归档」「标签网」「单期历史」逻辑不变。
 - `cloud:15846495` 第四步新增预渲染与容错，单次原子提交按需包含 3 个 blob（`posts/D.json`、`posts/index.json`、`index.html`）；调度每日 12:00、发信流程、凭据与幂等均未变。
+
+## 12-27 15:38 总编审稿修复（优先级 2、3；优先级 1 暂不动）
+- `cloud:15846495` 第一步：版本自检提到回退之前，得出最高正式版本号 `LATEST_FILE`，回退 b 由写死 `zaobao-prompt-V4.7.md` 改为 `rules/<LATEST_FILE>`（自检失败才退化为 manifest 的 file 字段）；调度每日 12:00、发信流程、凭据与幂等未变。
+- `rules/zaobao-prompt-V4.7.md`（60,329 B，sha `d214b61eb6e6…`）：§4.5 请回第 014 期枣评反例（去日期标注，保留「框架句」与「给十条各留座位」解析）；§2.2 第 2 条明确涉海外条目必须打「国际」标签。35 项质检与全部硬规则零改动。`rules/manifest.json` 同步 bytes/sha256/updatedAt/changelog。
+- `cloud-gen/validate.py`：对齐 §2.2 第 2 条，新增标题海外主体信号漏打「国际」标签的 `[WARN]` 提醒（不阻断，避免「国内主体+海外去向」误杀）；清除报错文案中的 V4.4/V4.5 过期版本字样。第 036 期回归通过（0 err / 0 warn），定向测试通过。
