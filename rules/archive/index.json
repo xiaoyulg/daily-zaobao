@@ -1,17 +1,17 @@
 {
   "schema": "zaobao-rules-archive/1",
-  "archivedAt": "2026-12-27T14:49:51+08:00",
+  "archivedAt": "2026-12-27T15:38:11+08:00",
   "ruleVersion": "V4.7",
   "archiveRoot": "rules/archive/",
   "note": "每个快照为当时生效规则的原样副本（字节一致、未改写）。临时链路验证标记版不入档；同一版本多次修订按提交时间分文件保存。",
-  "count": 12,
+  "count": 13,
   "current": {
     "version": "V4.7",
-    "snapshot": "2026-12-27_1449_V4.7.md",
-    "sha256": "4fbdff32c4f27772b9f9859cf5a13762c7d497202d8a70f4c4a7c7afb0056024",
-    "bytes": 59781,
-    "committedAt": "2026-12-27T14:49:51+08:00",
-    "commit": "29eb1689"
+    "snapshot": "2026-12-27_1538_V4.7.md",
+    "sha256": "d214b61eb6e625abbedefe369b23c9186e1766585231eb05abdf2ca0f81cc221",
+    "bytes": 60329,
+    "committedAt": "2026-12-27T15:38:11+08:00",
+    "commit": "3508015f"
   },
   "entries": [
     {
@@ -144,6 +144,17 @@
       "sha256": "4fbdff32c4f27772b9f9859cf5a13762c7d497202d8a70f4c4a7c7afb0056024",
       "title": "V4.7 规则更新",
       "summary": "fix: 校验逻辑补全与规则瘦身（validate.py 国际源/教育观察/对偶正则/转载提醒；V4.7 剥离历史补丁、对齐 manifest 元数据）",
+      "status": "superseded"
+    },
+    {
+      "version": "V4.7",
+      "snapshot": "2026-12-27_1538_V4.7.md",
+      "committedAt": "2026-12-27T15:38:11+08:00",
+      "commit": "3508015f",
+      "bytes": 60329,
+      "sha256": "d214b61eb6e625abbedefe369b23c9186e1766585231eb05abdf2ca0f81cc221",
+      "title": "V4.7 规则更新",
+      "summary": "fix: 总编审稿修复（回退动态版本、014 枣评反例回归、涉海外标签提醒与过期字样清理）",
       "status": "current"
     }
   ]
