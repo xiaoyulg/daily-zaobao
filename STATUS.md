@@ -169,3 +169,9 @@
 - `cloud-gen/validate.py`：修复 `foreign_check` 假校验（国际标签条目逐条初始化 `has_foreign` 并核对境外原文媒体正则，缺失即拦截；正则对齐规则 §2.1 C 级/§2.2）；抽取 `check_item()` 供正文 `items` 与 `education.items` 共用（枣评 ≤260、禁用词/套路短语、quote 逐字子串、sourceSpans 唯一与全引用、URL 跨条含教育观察复用均拦截）；`DUAL_PATTERNS` 补「与其说…不如说」「表面上…实际上」「看似…实则」；转载堆砌仅打印 `[WARN]` 不阻断。定向测试 6 组全通过；最新一期 `posts/2026-12-27.json` 校验通过。
 - `rules/zaobao-prompt-V4.7.md` 瘦身：67,214 B → 59,781 B（sha `4fbdff32c4f2…`），版本演变历史/补丁说明/事故背景与废止分层残留剥离到 `rules/ARCHIVE.md`，35 项质检与全部硬规则原样保留；`rules/manifest.json` 修正 title、effectiveFrom=2026-12-28、bytes、sha256、updatedAt 与 changelog；`rules/README.md`、`rules/ARCHIVE.md`、`AGENTS.md` 版本引用同步至 V4.7。
 - `cloud:15846495` 版本自检加正式版本号正则 `^zaobao-prompt-V\d+\.\d+\.md$`（排除草稿/测试文件），调度（每日 12:00）、发信流程、凭据与幂等未变。前端 `assets/app.js` 未改动，`getAllIssues` 仅在 `#/tags`、`#/tag/…` 触发，首页初始化与 `#/archive` 均不调用。
+
+## 12-27 15:10 首页静态预渲染（消除四跳白屏）
+- `index.html`：`<main id="app">` 内加唯一 `<!-- PRERENDER_START -->` / `<!-- PRERENDER_END -->` 锚点，并预渲染第 036 期（2026-12-27）完整正文，带 `data-prerender-date="2026-12-27"`；`app.js?v=20261227b`。体积 2,261 B → 86,882 B（84.85 KB）。
+- `cloud-gen/prerender.py`（新增，纯标准库）：从 `posts/<D>.json` + `posts/index.json` 复刻 `assets/app.js` 的 `renderIssue()` 生成同构 HTML，精准替换锚点之间内容；与 Node 执行线上 `renderIssue()` 的输出逐字节比对一致（84,595 B）；无锚点/异常仅打印 `[WARN]` 并返回非 0，可重复执行幂等。
+- `assets/app.js`：默认入口检测 `article.issue[data-prerender-date]`，与 `index.json` 最新期一致则原地保留静态 DOM、异步回填 `getViews`/`getComments` 与往期阅读量（不再先清空重绘）；若索引有更新期次则走常规渲染无缝替换；分享图点击在预渲染模式下按需 `loadJSON` 当期数据后绘制。「往期归档」「标签网」「单期历史」逻辑不变。
+- `cloud:15846495` 第四步新增预渲染与容错，单次原子提交按需包含 3 个 blob（`posts/D.json`、`posts/index.json`、`index.html`）；调度每日 12:00、发信流程、凭据与幂等均未变。

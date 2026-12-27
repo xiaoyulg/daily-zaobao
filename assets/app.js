@@ -1233,6 +1233,15 @@
       // 默认入口永远展示最新一期：不改写地址栏，刷新/重开页面时会重新解析，
       // 从而每次打开看到的都是当天最新的一期（#/latest 亦可收藏）。
       date = index[0].date;
+      // 静态预渲染接管：DOM 已是当期正文，原地保留、不先清空再重绘，避免手机端闪烁；
+      // index.json 若有更新期次（预渲染缓存滞后），则落到下方常规渲染无缝替换。
+      var pre = app.querySelector('article.issue[data-prerender-date]');
+      if (pre && pre.getAttribute('data-prerender-date') === date) {
+        activeIssue = { date: date };
+        document.title = (index[0].title || ('每日枣报 · ' + date)) + ' · 每日枣报';
+        hydrateIssue(date);
+        return;
+      }
     }
 
     loadJSON('posts/' + encodeURIComponent(date) + '.json')
@@ -1562,24 +1571,34 @@
     var btn = e.target && e.target.closest ? e.target.closest('[data-poster-item]') : null;
     if (!btn) return;
     e.preventDefault();
-    var issue = activeIssue;
+    var date = btn.getAttribute('data-poster-date');
     var no = parseInt(btn.getAttribute('data-poster-item'), 10);
-    if (!issue || !issue.items || !issue.items[no - 1] || issue.date !== btn.getAttribute('data-poster-date')) return;
-    btn.disabled = true;
-    var label = btn.querySelector('span');
-    if (label) label.textContent = '生成中…';
-    setTimeout(function () {
-      try {
-        var canvas = drawPoster(issue, issue.items[no - 1], no, no === issue.items.length);
-        if (!canvas) throw new Error('Canvas 2D 不可用');
-        showPoster(canvas.toDataURL('image/png'), '每日枣报-' + issue.date + '-' + pad(no) + '.png');
-      } catch (err) {
-        alert('分享图生成失败：' + (err && err.message ? err.message : '浏览器不支持 Canvas'));
-      } finally {
-        btn.disabled = false;
-        if (label) label.textContent = '分享图';
-      }
-    }, 30);
+    function paint(issue) {
+      if (!issue || !issue.items || !issue.items[no - 1] || issue.date !== date) return;
+      btn.disabled = true;
+      var label = btn.querySelector('span');
+      if (label) label.textContent = '生成中…';
+      setTimeout(function () {
+        try {
+          var canvas = drawPoster(issue, issue.items[no - 1], no, no === issue.items.length);
+          if (!canvas) throw new Error('Canvas 2D 不可用');
+          showPoster(canvas.toDataURL('image/png'), '每日枣报-' + issue.date + '-' + pad(no) + '.png');
+        } catch (err) {
+          alert('分享图生成失败：' + (err && err.message ? err.message : '浏览器不支持 Canvas'));
+        } finally {
+          btn.disabled = false;
+          if (label) label.textContent = '分享图';
+        }
+      }, 30);
+    }
+    if (activeIssue && activeIssue.date === date && activeIssue.items) {
+      paint(activeIssue);
+    } else {
+      // 预渲染首页首屏不拉当期 JSON，点击分享图时再按需取数
+      loadJSON('posts/' + encodeURIComponent(date) + '.json').then(paint).catch(function () {
+        alert('分享图生成失败：无法读取当期数据');
+      });
+    }
   });
 
   loadIndex()
