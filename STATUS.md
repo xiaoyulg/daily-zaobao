@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-22 21:15（北京时间）
+> 最近更新：2026-12-27 13:10（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论（当前有效）
@@ -15,7 +15,7 @@
 4. **手动/备份巡检**：`.github/workflows/check-daily-zaobao.yml` 已去掉 `schedule`，仅 `workflow_dispatch`（`date` / `test_alert`），复用 `cloud-gen/check_daily.py`；避免与 Worker 告警重复发信。
 5. **已弃用**：GitHub Actions `schedule`（本仓库实测 0 次触发）、Copilot CLI 生成（Free 额度有限，仅备选）、本机任务 `c906bb32`（保持 PAUSED，勿恢复）。
 
-## 当前状态（截至 2026-12-22 21:15 北京）
+## 当前状态（截至 2026-12-27 13:10 北京）
 
 - **2026-12-21 首次真实定时全链路成功（关机状态，不依赖本机）**：`cloud:15846495` 12:00 自动触发，12:16:42 提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过，`issueNo=030`）→ Cloudflare Workers Builds 自动部署（站点 `/posts/2026-12-21.json` 200）→ push 触发 `mail-on-push.yml` run `50726924382` success，12:19:59 投递唯一 verified `huzhou571@outlook.com`（queued，message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）→ 13:00 Worker 巡检当天已上线、`/api/monitor/check?dry=1` 返回 `silent`，无告警。
 - 投递工作流「等待站点可读」步骤 180 秒内未探到 200，按设计回退 GitHub raw 取稿投递；原因是 Actions 出口 IP 访问站点遇 Bot Fight 挑战（既有已知项，不影响投递）。
@@ -45,6 +45,12 @@
 ---
 
 ## 历史更新记录（按时间追加，仅供追溯）
+
+## 12-27 13:10 更新（首页架构重构，期数无关 O(1) 首屏）
+- commit `e3531add`：assets/app.js 移除首屏 `getAllIssues` 阻塞；首屏仅 2 个 posts/*.json 请求（index.json + 最新一期），正文拿到即渲染；阅读量/评论异步局部回填；往期 4 条标题直读 index.json；归档按 20 期分页、标签页按 20 条分页；posts/<date>.json 去掉 `cache: 'no-store'` 用默认缓存，index.json 保留 no-store。index.html 移除误固化的过期 Cloudflare 挑战脚本。
+- posts/index.json 重构为极简元数据 `date/issue/title/tags`（每期前 5 频次标签），36 期 5288 B（原 5914 B）；`cloud-gen/GENERATE.md` 与 `cloud:15846495` prompt 第 4 步第 3 条同步改为写极简格式，调度/发信/排版未变。
+- 实测（全新 Chrome 无缓存冷启动 5 轮，剔除 1 轮网络异常）：posts/*.json 请求恒为 2，正文出现 1332/1389/1482/1767 ms（中位 1482 ms）；归档页 20+16 条、0 个历史单期 JSON 请求。
+- 已知限制：Cloudflare Workers Assets 默认返回 `Cache-Control: max-age=0, must-revalidate`，二次访问单期仍发条件请求（worker 改头在边缘 HIT 下未生效，已回滚）；绝对耗时受边缘 RTT + 两跳串行约 0.5 s 制约，但与期数无关。
 
 ## 12-22 21:15 更新（手机端云同步包落地，分享改图片模式）
 - 从资料库 zip（nodeId `0lPQqskmW2oktvfqlJt8Z7`）导出 `cloud-sync/` 并经 GitHub API/直推落 main，commit `e65901cf`（`feat: 分享改图片模式 + 第2条双源修正 + 微信验证文件`）。16 个文件：assets/share.js、assets/style.css、assets/shares/2026-12-19/ 11 张 PNG、cloud-gen/generate_share_images.py、posts/2026-12-22.json（仅第2条）、微信验证 txt。两份待办 md 与所有 workflow 未动。
