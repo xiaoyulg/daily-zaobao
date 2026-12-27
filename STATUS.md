@@ -1,6 +1,6 @@
 # 每日枣报 · 运行状态（跨端单一事实源）
 
-> 最近更新：2026-12-27 13:20（北京时间）
+> 最近更新：2026-12-27 13:50（北京时间）
 > 约定：任何对话、任何客户端要改「进展/状态」，请更新本文件并提交到 main；不要只写在本机记忆或某一个对话里。
 
 ## 一句话结论（当前有效）
@@ -15,7 +15,7 @@
 4. **手动/备份巡检**：`.github/workflows/check-daily-zaobao.yml` 已去掉 `schedule`，仅 `workflow_dispatch`（`date` / `test_alert`），复用 `cloud-gen/check_daily.py`；避免与 Worker 告警重复发信。
 5. **已弃用**：GitHub Actions `schedule`（本仓库实测 0 次触发）、Copilot CLI 生成（Free 额度有限，仅备选）、本机任务 `c906bb32`（保持 PAUSED，勿恢复）。
 
-## 当前状态（截至 2026-12-27 13:20 北京）
+## 当前状态（截至 2026-12-27 13:50 北京）
 
 - **2026-12-21 首次真实定时全链路成功（关机状态，不依赖本机）**：`cloud:15846495` 12:00 自动触发，12:16:42 提交第 030 期《明年的预期，第一次写成了带日期的清单》（commit `571fbe4`，10 条，`validate.py` 通过，`issueNo=030`）→ Cloudflare Workers Builds 自动部署（站点 `/posts/2026-12-21.json` 200）→ push 触发 `mail-on-push.yml` run `50726924382` success，12:19:59 投递唯一 verified `huzhou571@outlook.com`（queued，message_id `<Q22LKilC3wr7zrGwgL2Vai1DP7OrG3BwV6Ba@zaobao.sdgzu.edu.kg>`）→ 13:00 Worker 巡检当天已上线、`/api/monitor/check?dry=1` 返回 `silent`，无告警。
 - 投递工作流「等待站点可读」步骤 180 秒内未探到 200，按设计回退 GitHub raw 取稿投递；原因是 Actions 出口 IP 访问站点遇 Bot Fight 挑战（既有已知项，不影响投递）。
@@ -45,6 +45,13 @@
 ---
 
 ## 历史更新记录（按时间追加，仅供追溯）
+
+## 12-27 13:50 更新（规则升至 V4.7，针对 033 期五类问题）
+- commit `ac5453cc53c3` 新增 `rules/zaobao-prompt-V4.7.md`（67,214 B，sha `2fff9c92e5be…`，第 037 期/2026-12-28 起生效，036 及以前不回溯），同步升级 `cloud-gen/validate.py`。V4.6 保留不覆盖。
+- 五项硬约束：①反 AI 对偶八股与假吐槽（整期对称对偶 ≤2 次、禁三段式与套路化中西温差对比、回归口语吐槽）；②国际重大冲突/灾害就事论事不强拐国内；③评论估算显式验算式与万/亿/千亿数量级核验（033 期 2.4 万亿÷3 亿人次=8000 元而非 800 元）；④企业 PR 通稿补审视角度；⑤quote 末尾标点全期统一、同一通讯社转引合并精简。质检扩至 35 项，新增第 34/35 项一票否决。
+- `validate.py` 新增 `AI 对偶句超标`（>2 次）与 `高亮金句末尾标点不统一` 两项机械拦截；实测 033 期两项均被捕获，027 期通过。
+- `rules-sync` 工作流成功（run 完成，manifest 与归档自动刷新至 V4.7，归档 11 快照，最新 `2026-12-27_1346_V4.7.md`）；站点 `/api/rules/version` 与 `/api/rules/current` 均为 V4.7、sha 一致。
+- `cloud:15846495` 仅同步 prompt 内版本引用（V4.6→V4.7、33→35 项、新增第⑭条），调度（每日 12:00）、发信流程、凭据与幂等逻辑均未变；明日 12:00 读取 V4.7 全文与最新 validate.py 生效。
 
 ## 12-27 13:20 更新（单条新闻分享长图）
 - commit `bcfdfdb6e477`：assets/app.js、assets/style.css 新增单条新闻「分享图」按钮（每条来源行右端）与原生 Canvas 2D 按需绘制 1080px 自适应竖图（报头+期数日期、编号标签、标题、正文、枣评卡片、高亮金句、来源+品牌落款+纯文字网址，无二维码）；toDataURL 转 img 全屏预览，支持遮罩/× 关闭与「下载图片」。零外部依赖，cloud:15846495、数据结构、首屏逻辑均未动。
