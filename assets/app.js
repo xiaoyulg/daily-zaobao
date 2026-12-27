@@ -314,7 +314,10 @@
     return html;
   }
 
+  var activeIssue = null;
+
   function renderIssue(issue, index, views, comments) {
+    activeIssue = issue;
     var date = issue.date;
     var dates = index.map(function (x) { return x.date || x; });
     var i = dates.indexOf(date);
@@ -371,6 +374,11 @@
       var itemShare = window.ZaoShare
         ? ZaoShare.miniBar({ kind: 'item', date: date, no: n + 1, title: it.title || '', quote: it.quote || '' })
         : '';
+      itemShare += '<button type="button" class="poster-btn" data-poster-item="' + (n + 1) +
+        '" data-poster-date="' + esc(date) + '" title="生成单条新闻分享长图" aria-label="生成分享图">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 18"/></svg>' +
+        '<span>分享图</span></button>';
       html += renderSources(withSpans ? [] : it.sources, itemShare);
       html += '</div></section>';
     });
@@ -1322,6 +1330,256 @@
       app.innerHTML = renderTagPage(tag, window.__zaobaoAll, n);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  /* ===== 单条新闻分享长图：原生 Canvas 2D，点击时按需绘制，零外部依赖 ===== */
+  var POSTER_W = 1080, PP = 88, PCW = POSTER_W - PP * 2;
+  var PC = {
+    bg: '#faf9f6', surface: '#ffffff', ink: '#1c1a17', soft: '#4a463f',
+    muted: '#8a857b', line: '#e6e2d9', accent: '#9c2b25', card: '#f7ece9', tag: '#f2efe8'
+  };
+  var PFONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+  var PSERIF = '"Songti SC", "Noto Serif CJK SC", "STSong", Georgia, serif';
+
+  function pFont(ctx, size, weight, serif) {
+    ctx.font = (weight || 400) + ' ' + size + 'px ' + (serif ? PSERIF : PFONT);
+  }
+
+  // 精确按中文字符实测宽度折行，兼顾行首禁则与行尾开括号
+  function pWrap(ctx, text, maxW) {
+    var paras = String(text == null ? '' : text).replace(/\r/g, '').split('\n');
+    var noStart = '，。！？、；：）》」』”’…·,.!?;:)]}>';
+    var noEnd = '（《「『“‘([{<';
+    var out = [];
+    paras.forEach(function (para) {
+      var chars = Array.from ? Array.from(para) : para.split('');
+      var line = '';
+      for (var i = 0; i < chars.length; i++) {
+        var ch = chars[i];
+        var next = line + ch;
+        if (line && ctx.measureText(next).width > maxW) {
+          if (noStart.indexOf(ch) >= 0) { line = next; continue; }
+          var last = line.slice(-1);
+          if (noEnd.indexOf(last) >= 0 && line.length > 1) {
+            out.push(line.slice(0, -1));
+            line = last + ch;
+          } else {
+            out.push(line);
+            line = ch;
+          }
+        } else {
+          line = next;
+        }
+      }
+      if (line || !out.length) out.push(line);
+    });
+    return out;
+  }
+
+  function pLines(ctx, text, size, weight, maxW, serif) {
+    pFont(ctx, size, weight, serif);
+    return pWrap(ctx, text, maxW);
+  }
+
+  function pDrawLines(ctx, lines, x, firstY, lh) {
+    lines.forEach(function (line, i) { ctx.fillText(line, x, firstY + i * lh); });
+  }
+
+  function pRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function pMeasure(ctx, issue, item, no, isLast) {
+    var m = {};
+    var d = String(issue.date || '').split('-');
+    m.issueLabel = '第 ' + (issue.issueNo || '---') + ' 期 · ' +
+      (d.length === 3 ? (d[0] + ' 年 ' + (+d[1]) + ' 月 ' + (+d[2]) + ' 日') : String(issue.date || ''));
+    m.no = pad(no);
+    m.cardLabel = isLast ? '轻 松 收 尾' : '枣 评 · 吐 槽';
+
+    pFont(ctx, 22, 400, false);
+    m.tags = [];
+    var tx = PP + 96;
+    (item.tags || []).slice(0, 4).forEach(function (t) {
+      var w = Math.ceil(ctx.measureText(t).width) + 34;
+      if (tx + w <= POSTER_W - PP) { m.tags.push({ text: t, x: tx, w: w }); tx += w + 12; }
+    });
+
+    m.title = pLines(ctx, item.title || '', 46, 700, PCW, false);
+    m.facts = pLines(ctx, item.facts || '', 30, 400, PCW, false);
+    m.comment = item.comment ? pLines(ctx, item.comment, 29, 400, PCW - 72, false) : [];
+    m.quote = item.quote ? pLines(ctx, item.quote, 32, 700, PCW - 84, false) : [];
+    var srcNames = (item.sources || []).map(function (s) {
+      return typeof s === 'string' ? s : ((s && (s.name || s.title)) || '');
+    }).filter(Boolean).join('  ·  ');
+    m.sources = pLines(ctx, srcNames, 22, 400, PCW, false);
+
+    var y = 10;                       // 顶部暗红细条
+    m.mastY = y + 106;                // 报头基线
+    m.issueY = m.mastY - 4;
+    m.ruleY = y + 162;                // 双分隔线
+    y = m.ruleY + 22;
+    m.noY = y + 38;
+    m.tagsY = y;
+    y += 76;
+    m.titleY = y + 52;
+    y += m.title.length * 66 + 20;
+    m.titleRuleY = y;
+    y += 34;
+    m.factsY = y + 36;
+    y += m.facts.length * 56;
+    if (m.comment.length) {
+      y += 34;
+      m.cardY = y;
+      m.cardLabelY = y + 46;
+      m.commentY = y + 96;
+      y = m.commentY + (m.comment.length - 1) * 56 + 40;
+      m.cardH = y - m.cardY;
+    }
+    if (m.quote.length) {
+      y += 32;
+      m.quoteBoxY = y;
+      m.quoteY = y + 48;
+      y = m.quoteY + (m.quote.length - 1) * 54 + 40;
+      m.quoteBoxH = y - m.quoteBoxY;
+    }
+    y += 42;
+    m.footRuleY = y;
+    m.srcLabelY = y + 46;
+    m.sourcesY = y + 82;
+    y += 82 + m.sources.length * 36;
+    m.brandY = y + 44;
+    m.urlY = y + 92;
+    m.height = Math.ceil(y + 126);
+    return m;
+  }
+
+  function drawPoster(issue, item, no, isLast) {
+    var canvas = document.createElement('canvas');
+    canvas.width = POSTER_W;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.textBaseline = 'alphabetic';
+    var m = pMeasure(ctx, issue, item, no, isLast);
+    canvas.height = m.height;
+
+    ctx.fillStyle = PC.bg; ctx.fillRect(0, 0, POSTER_W, m.height);
+    ctx.fillStyle = PC.accent; ctx.fillRect(0, 0, POSTER_W, 10);
+
+    pFont(ctx, 56, 700, true); ctx.fillStyle = PC.ink;
+    ctx.fillText('每日枣报', PP, m.mastY);
+    pFont(ctx, 23, 400, false); ctx.fillStyle = PC.muted;
+    ctx.textAlign = 'right'; ctx.fillText(m.issueLabel, POSTER_W - PP, m.issueY);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PC.accent; ctx.fillRect(PP, m.ruleY, PCW, 3);
+    ctx.fillStyle = PC.line; ctx.fillRect(PP, m.ruleY + 7, PCW, 1);
+
+    pFont(ctx, 38, 700, true); ctx.fillStyle = PC.accent;
+    ctx.fillText(m.no, PP, m.noY);
+    m.tags.forEach(function (t) {
+      pRoundRect(ctx, t.x, m.tagsY, t.w, 40, 20);
+      ctx.fillStyle = PC.tag; ctx.fill();
+      ctx.strokeStyle = PC.line; ctx.lineWidth = 1; ctx.stroke();
+      pFont(ctx, 22, 400, false); ctx.fillStyle = PC.muted;
+      ctx.fillText(t.text, t.x + 17, m.tagsY + 28);
+    });
+
+    pFont(ctx, 46, 700, false); ctx.fillStyle = PC.ink;
+    pDrawLines(ctx, m.title, PP, m.titleY, 66);
+    ctx.fillStyle = PC.accent; ctx.fillRect(PP, m.titleRuleY, 64, 5);
+
+    pFont(ctx, 30, 400, false); ctx.fillStyle = PC.soft;
+    pDrawLines(ctx, m.facts, PP, m.factsY, 56);
+
+    if (m.comment.length) {
+      pRoundRect(ctx, PP, m.cardY, PCW, m.cardH, 18);
+      ctx.fillStyle = PC.card; ctx.fill();
+      ctx.fillStyle = PC.accent; ctx.fillRect(PP, m.cardY + 22, 6, m.cardH - 44);
+      pFont(ctx, 24, 700, false); ctx.fillStyle = PC.accent;
+      ctx.fillText(m.cardLabel, PP + 36, m.cardLabelY);
+      pFont(ctx, 29, 400, false); ctx.fillStyle = PC.ink;
+      pDrawLines(ctx, m.comment, PP + 36, m.commentY, 56);
+    }
+
+    if (m.quote.length) {
+      pRoundRect(ctx, PP, m.quoteBoxY, PCW, m.quoteBoxH, 14);
+      ctx.fillStyle = PC.surface; ctx.fill();
+      ctx.strokeStyle = PC.line; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = PC.accent; ctx.fillRect(PP, m.quoteBoxY + 18, 6, m.quoteBoxH - 36);
+      pFont(ctx, 32, 700, false); ctx.fillStyle = PC.ink;
+      pDrawLines(ctx, m.quote, PP + 42, m.quoteY, 54);
+    }
+
+    ctx.fillStyle = PC.line; ctx.fillRect(PP, m.footRuleY, PCW, 1);
+    pFont(ctx, 22, 700, false); ctx.fillStyle = PC.accent;
+    ctx.fillText('信息来源', PP, m.srcLabelY);
+    pFont(ctx, 22, 400, false); ctx.fillStyle = PC.muted;
+    pDrawLines(ctx, m.sources, PP, m.sourcesY, 36);
+    pFont(ctx, 26, 600, true); ctx.fillStyle = PC.accent;
+    ctx.fillText('独立 · 克制 · 有态度', PP, m.brandY);
+    pFont(ctx, 22, 400, false); ctx.fillStyle = PC.muted;
+    ctx.fillText('zaobao.sdgzu.edu.kg', PP, m.urlY);
+    return canvas;
+  }
+
+  var posterOverlay = null;
+  function closePoster() {
+    if (posterOverlay && posterOverlay.parentNode) posterOverlay.parentNode.removeChild(posterOverlay);
+    posterOverlay = null;
+    document.body.style.overflow = '';
+  }
+  function showPoster(dataURL, fileName) {
+    closePoster();
+    var ov = document.createElement('div');
+    ov.className = 'zp-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.innerHTML = '<div class="zp-sheet">' +
+      '<button type="button" class="zp-close" aria-label="关闭">×</button>' +
+      '<img class="zp-img" src="' + dataURL + '" alt="单条新闻分享长图">' +
+      '<p class="zp-tip">长按图片即可保存或转发给微信好友</p>' +
+      '<a class="zp-dl" href="' + dataURL + '" download="' + esc(fileName) + '">下载图片</a>' +
+      '</div>';
+    document.body.appendChild(ov);
+    posterOverlay = ov;
+    document.body.style.overflow = 'hidden';
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || (e.target.closest && e.target.closest('.zp-close'))) closePoster();
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && posterOverlay) closePoster();
+  });
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('[data-poster-item]') : null;
+    if (!btn) return;
+    e.preventDefault();
+    var issue = activeIssue;
+    var no = parseInt(btn.getAttribute('data-poster-item'), 10);
+    if (!issue || !issue.items || !issue.items[no - 1] || issue.date !== btn.getAttribute('data-poster-date')) return;
+    btn.disabled = true;
+    var label = btn.querySelector('span');
+    if (label) label.textContent = '生成中…';
+    setTimeout(function () {
+      try {
+        var canvas = drawPoster(issue, issue.items[no - 1], no, no === issue.items.length);
+        if (!canvas) throw new Error('Canvas 2D 不可用');
+        showPoster(canvas.toDataURL('image/png'), '每日枣报-' + issue.date + '-' + pad(no) + '.png');
+      } catch (err) {
+        alert('分享图生成失败：' + (err && err.message ? err.message : '浏览器不支持 Canvas'));
+      } finally {
+        btn.disabled = false;
+        if (label) label.textContent = '分享图';
+      }
+    }, 30);
   });
 
   loadIndex()

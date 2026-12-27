@@ -180,6 +180,47 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
 }
 .share-row.share-mini .sh-ico svg { width: 13px; height: 13px; }
 .share-row.share-mini .sh-ico:hover { background: var(--surface); border-color: var(--line); transform: none; box-shadow: none; }
+/* 单条新闻「分享图」按钮：克制小胶囊，与来源同行 */
+.poster-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; font: inherit; font-size: 12px; line-height: 1.5;
+  color: var(--accent); background: var(--accent-soft);
+  border: 1px solid rgba(156, 43, 37, .24); border-radius: 14px;
+  white-space: nowrap; cursor: pointer; transition: background .15s, color .15s;
+}
+.poster-btn svg { width: 13px; height: 13px; display: block; }
+.poster-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.poster-btn:disabled { opacity: .6; cursor: default; }
+
+/* 单条新闻分享长图预览弹窗 */
+.zp-overlay {
+  position: fixed; inset: 0; z-index: 140;
+  background: rgba(20, 18, 15, .84);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 28px 14px; overflow: auto; -webkit-overflow-scrolling: touch;
+}
+.zp-sheet {
+  position: relative; width: 100%; max-width: 460px; margin: auto 0;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.zp-close {
+  position: fixed; top: 14px; right: 16px; z-index: 2;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(28, 26, 23, .88); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .35);
+  font-size: 22px; line-height: 1; cursor: pointer; padding: 0;
+}
+.zp-img {
+  display: block; width: 100%; height: auto; border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+}
+.zp-tip { margin: 0; color: #f3efe8; font-size: 13px; text-align: center; letter-spacing: .3px; }
+.zp-dl {
+  display: inline-block; padding: 9px 24px; border-radius: 999px;
+  background: var(--accent); color: #fff; border: 1px solid var(--accent);
+  font-size: 13px; text-decoration: none;
+}
+.zp-dl:hover { opacity: .88; }
 
 .share-box { margin-top: 16px; }
 .share-cap { font-size: 12px; color: var(--muted); margin-bottom: 9px; }
@@ -534,6 +575,8 @@ a.tag:hover { color: #fff; background: var(--accent); border-color: var(--accent
 
 @media (max-width: 600px) {
   .item-meta, .item-body { margin-left: 0; }
+  .sources-row { gap: 8px; }
+  .poster-btn { padding: 3px 7px; font-size: 11.5px; }
   .item-no { font-size: 18px; min-width: 24px; }
   .issue-title { font-size: 24px; }
   .a-date { width: auto; }
