@@ -378,13 +378,8 @@
         html += '</div>';
       }
       var itemShare = window.ZaoShare
-        ? ZaoShare.miniBar({ kind: 'item', date: date, no: n + 1, title: it.title || '', quote: it.quote || '' })
+        ? ZaoShare.miniBar({ kind: 'item', date: date, no: n + 1, title: it.title || '', comment: it.comment || '', quote: it.quote || '' })
         : '';
-      itemShare += '<button type="button" class="poster-btn" data-poster-item="' + (n + 1) +
-        '" data-poster-date="' + esc(date) + '" title="生成单条新闻分享长图" aria-label="生成分享图">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 18"/></svg>' +
-        '<span>分享图</span></button>';
       html += renderSources(withSpans ? [] : it.sources, itemShare);
       html += '</div></section>';
     });
@@ -1549,8 +1544,12 @@
     posterOverlay = null;
     document.body.style.overflow = '';
   }
-  function showPoster(dataURL, fileName) {
+  function showPoster(dataURL, fileName, act) {
     closePoster();
+    var badge = act === 'moments' ? '朋友圈' : '微信好友';
+    var tip = act === 'moments'
+      ? '长按图片保存到相册，再从相册发朋友圈'
+      : '长按图片保存到相册，再从相册发给微信好友';
     var ov = document.createElement('div');
     ov.className = 'zp-overlay';
     ov.setAttribute('role', 'dialog');
@@ -1558,8 +1557,8 @@
     ov.innerHTML = '<div class="zp-sheet">' +
       '<button type="button" class="zp-close" aria-label="关闭">×</button>' +
       '<img class="zp-img" src="' + dataURL + '" alt="单条新闻分享长图">' +
-      '<p class="zp-tip">长按图片即可保存或转发给微信好友</p>' +
-      '<a class="zp-dl" href="' + dataURL + '" download="' + esc(fileName) + '">下载图片</a>' +
+      '<p class="zp-tip">分享到' + badge + '：' + tip + '</p>' +
+      '<a class="zp-dl" href="' + dataURL + '" download="' + esc(fileName) + '">保存图片</a>' +
       '</div>';
     document.body.appendChild(ov);
     posterOverlay = ov;
@@ -1573,39 +1572,33 @@
     if (e.key === 'Escape' && posterOverlay) closePoster();
   });
 
-  document.addEventListener('click', function (e) {
-    var btn = e.target && e.target.closest ? e.target.closest('[data-poster-item]') : null;
-    if (!btn) return;
-    e.preventDefault();
-    var date = btn.getAttribute('data-poster-date');
-    var no = parseInt(btn.getAttribute('data-poster-item'), 10);
-    function paint(issue) {
-      if (!issue || !issue.items || !issue.items[no - 1] || issue.date !== date) return;
-      btn.disabled = true;
-      var label = btn.querySelector('span');
-      if (label) label.textContent = '生成中…';
-      setTimeout(function () {
-        try {
-          var canvas = drawPoster(issue, issue.items[no - 1], no, no === issue.items.length);
-          if (!canvas) throw new Error('Canvas 2D 不可用');
-          showPoster(canvas.toDataURL('image/png'), '每日枣报-' + issue.date + '-' + pad(no) + '.png');
-        } catch (err) {
-          alert('分享图生成失败：' + (err && err.message ? err.message : '浏览器不支持 Canvas'));
-        } finally {
-          btn.disabled = false;
-          if (label) label.textContent = '分享图';
-        }
-      }, 30);
+  // 供 share.js 在点击微信/朋友圈时调用，生成单条新闻分享长图
+  window.ZaoPoster = {
+    show: function (date, no, act) {
+      no = parseInt(no, 10);
+      if (!date || !no) return;
+      function paint(issue) {
+        if (!issue || !issue.items || !issue.items[no - 1] || issue.date !== date) return;
+        setTimeout(function () {
+          try {
+            var canvas = drawPoster(issue, issue.items[no - 1], no, no === issue.items.length);
+            if (!canvas) throw new Error('Canvas 2D 不可用');
+            showPoster(canvas.toDataURL('image/png'), '每日枣报-' + issue.date + '-' + pad(no) + '.png', act);
+          } catch (err) {
+            alert('分享图生成失败：' + (err && err.message ? err.message : '浏览器不支持 Canvas'));
+          }
+        }, 30);
+      }
+      if (activeIssue && activeIssue.date === date && activeIssue.items) {
+        paint(activeIssue);
+      } else {
+        // 预渲染首页首屏不拉当期 JSON，点击微信/朋友圈时再按需取数
+        loadJSON('posts/' + encodeURIComponent(date) + '.json').then(paint).catch(function () {
+          alert('分享图生成失败：无法读取当期数据');
+        });
+      }
     }
-    if (activeIssue && activeIssue.date === date && activeIssue.items) {
-      paint(activeIssue);
-    } else {
-      // 预渲染首页首屏不拉当期 JSON，点击分享图时再按需取数
-      loadJSON('posts/' + encodeURIComponent(date) + '.json').then(paint).catch(function () {
-        alert('分享图生成失败：无法读取当期数据');
-      });
-    }
-  });
+  };
 
   loadIndex()
     .then(function (manifest) {

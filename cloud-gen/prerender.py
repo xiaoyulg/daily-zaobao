@@ -64,9 +64,8 @@ BTNS = [
     ("system", "更多分享", "sh-system"),
 ]
 FULL_MAIN_ACTS = ["wechat", "moments", "weibo", "x", "facebook", "instagram"]
-MINI_MAIN_ACTS = ["moments", "weibo", "x"]
+MINI_MAIN_ACTS = ["wechat", "moments", "weibo", "x"]
 HEART_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-7.5-10C4.5 7.3 6.8 5.2 9.4 5.2c1.3 0 2.4.6 2.6 1.5.2-.9 1.3-1.5 2.6-1.5 2.6 0 4.9 2.1 4.9 5.3 0 5.4-7.5 10-7.5 10z"/></svg>'
-POSTER_BTN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 18"/></svg>'
 
 
 def safe_url(u):
@@ -395,12 +394,9 @@ def render_issue(issue, index, date, views=0, comments=None):
             out.append('<div class="comment-text">' + mark_quote(it["comment"], it.get("quote")) + '</div></div>')
         item_share = share_mini_bar({
             "kind": "item", "date": date, "no": n + 1,
-            "title": it.get("title") or "", "quote": it.get("quote") or ""
+            "title": it.get("title") or "", "comment": it.get("comment") or "",
+            "quote": it.get("quote") or ""
         })
-        item_share += ('<button type="button" class="poster-btn" data-poster-item="' + str(n + 1) +
-                       '" data-poster-date="' + esc(date) +
-                       '" title="生成单条新闻分享长图" aria-label="生成分享图">' + POSTER_BTN_SVG +
-                       '<span>分享图</span></button>')
         out.append(render_sources([] if with_spans else it.get("sources"), item_share))
         out.append('</div></section>')
 

@@ -34,8 +34,8 @@
   ];
   // 全文分享主显：微信、朋友圈、微博、X、Facebook、Instagram
   var FULL_MAIN_ACTS = ['wechat', 'moments', 'weibo', 'x', 'facebook', 'instagram'];
-  // 单条分享主显保持精简：朋友圈、微博、X
-  var MINI_MAIN_ACTS = ['moments', 'weibo', 'x'];
+  // 单条分享主显：微信、朋友圈（均生成分享长图），微博、X（带标题与枣评）
+  var MINI_MAIN_ACTS = ['wechat', 'moments', 'weibo', 'x'];
   var BTN = {};
   BTNS.forEach(function (b) { BTN[b.act] = b; });
 
@@ -297,9 +297,20 @@
     var title = data.kind === 'issue'
       ? ('每日枣报 · ' + data.date + '｜' + data.title)
       : ('每日枣报｜' + data.title);
+    // 单条分享带标题与枣评；整期保持标题
+    var text = title;
+    if (data.kind === 'item') {
+      var body = data.comment || data.quote || '';
+      if (body) text = title + '\n' + body;
+    }
 
     if (act === 'wechat' || act === 'moments') {
-      showWxSheet(act, data);
+      // 单条点击微信/朋友圈直接生成 Canvas 分享长图；整期沿用静态全期分享图
+      if (data.kind === 'item' && window.ZaoPoster && window.ZaoPoster.show) {
+        window.ZaoPoster.show(data.date, data.no, act);
+      } else {
+        showWxSheet(act, data);
+      }
       return;
     }
 
@@ -310,7 +321,7 @@
 
     if (act === 'system') {
       if (navigator.share) {
-        navigator.share({ title: title, url: url }).catch(function () {});
+        navigator.share({ title: title, text: text, url: url }).catch(function () {});
       } else {
         copy(url).then(function () { toast('卡片链接已复制，可粘贴分享'); });
       }
@@ -320,7 +331,7 @@
     // Instagram 无网页分享接口：有系统分享则用之，否则复制链接并提示
     if (act === 'instagram') {
       if (navigator.share) {
-        navigator.share({ title: title, url: url }).catch(function () {});
+        navigator.share({ title: title, text: text, url: url }).catch(function () {});
       } else {
         copy(url).then(function () { toast('卡片链接已复制，可粘贴到 Instagram 快拍或私信'); });
       }
@@ -333,7 +344,7 @@
         showBrowserGuide(label ? label.label : '该平台', url);
         return;
       }
-      var target = PLAT[act](url, title);
+      var target = PLAT[act](url, text);
       var w = window.open(target, '_blank', 'noopener,width=680,height=560');
       if (!w) location.href = target;
     }
