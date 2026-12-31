@@ -53,6 +53,37 @@
 
   function coverURL() { return location.origin + '/assets/cover.png'; }
 
+  // X 免费贴文按加权字符计 280：中文/全角 2，ASCII 1；URL 固定占 23 + 空格 1
+  function weightedLen(s) {
+    var t = String(s || ''), n = 0;
+    for (var i = 0; i < t.length; i++) n += t.charCodeAt(i) > 255 ? 2 : 1;
+    return n;
+  }
+
+  // 单条分享只取网页 .hl 标记的那句金句：quote 必须逐字出自 comment，找不到就不硬塞
+  function shareText(data, title) {
+    if (data.kind !== 'item') return title;
+    var q = String(data.quote || '').trim();
+    var c = String(data.comment || '');
+    if (!q || (c && c.indexOf(q) < 0)) return title;
+    return title + '\n' + q;
+  }
+
+  // 预留 URL 权重，避免 X 贴文超限被标红、要求升级 Plus
+  function fitText(text, reserve) {
+    var budget = 280 - reserve;
+    if (weightedLen(text) <= budget) return text;
+    var nl = text.indexOf('\n');
+    if (nl > 0 && weightedLen(text.slice(0, nl)) <= budget) return text.slice(0, nl);
+    var t = text.slice(0, nl > 0 ? nl : text.length), out = '';
+    for (var i = 0; i < t.length; i++) {
+      var step = t.charCodeAt(i) > 255 ? 2 : 1;
+      if (weightedLen(out) + step > budget - 1) break;
+      out += t.charAt(i);
+    }
+    return out + '…';
+  }
+
   // 分享图：单条 → /assets/shares/<date>/<no>.png；整期 → /assets/shares/<date>/all.png
   function shareImageURL(data) {
     var base = location.origin + '/assets/shares/' + encodeURIComponent(data.date || '') + '/';
@@ -297,12 +328,8 @@
     var title = data.kind === 'issue'
       ? ('每日枣报 · ' + data.date + '｜' + data.title)
       : ('每日枣报｜' + data.title);
-    // 单条分享带标题与枣评；整期保持标题
-    var text = title;
-    if (data.kind === 'item') {
-      var body = data.comment || data.quote || '';
-      if (body) text = title + '\n' + body;
-    }
+    // 单条分享带标题与网页高亮的那句准确金句；整期保持标题
+    var text = fitText(shareText(data, title), 24);
 
     if (act === 'wechat' || act === 'moments') {
       // 单条点击微信/朋友圈直接生成 Canvas 分享长图；整期沿用静态全期分享图
